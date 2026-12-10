@@ -4906,7 +4906,7 @@ private fun BitChordApp(
                             state = libraryState,
                             listState = libraryListState,
                             selectedFilterState = librarySelectedFilter,
-                            onSelectedFilterChange = { librarySelectedFilter = it },
+                            onSelectedFilterChange = { selectedFilter -> librarySelectedFilter = selectedFilter},
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own playlists get rename and delete on top of what a saved
