@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -198,6 +199,9 @@ fun LibraryScreen(
     /** Heading visibility. */
     showTitle: Boolean = true,
     richLibraryCards: Boolean = false,
+    /** Optional hoisted filter state so it survives when a detail page covers the library. */
+    selectedFilterState: LibraryFilter? = null,
+    onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = if (richLibraryCards) {
         compactLibraryColumns(maxWidth - PAGE_GUTTER * 2, LocalDensity.current.fontScale)
@@ -206,7 +210,12 @@ fun LibraryScreen(
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val downloadedLabel = stringResource(Res.string.downloaded)
-    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    val selectedFilter = selectedFilterState ?: internalSelectedFilter
+    val updateSelectedFilter: (LibraryFilter) -> Unit = { filter ->
+        if (onSelectedFilterChange != null) onSelectedFilterChange(filter)
+        else internalSelectedFilter = filter
+    }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val orderedDeviceItems = remember(deviceItems, librarySort) {
@@ -222,10 +231,6 @@ fun LibraryScreen(
             .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
     }
     val coroutineScope = rememberCoroutineScope()
-
-    LaunchedEffect(selectedFilter) {
-        listState.scrollToItem(0)
-    }
 
     PullToRefresh(
         refreshing = refreshing,
@@ -283,7 +288,10 @@ fun LibraryScreen(
                 item(key = "filter_chips", contentType = LazyContent.HEADER) {
                     LibraryFilterChips(
                         selectedFilter = selectedFilter,
-                        onFilterSelect = { selectedFilter = it },
+                        onFilterSelect = { filter ->
+                            updateSelectedFilter(filter)
+                            coroutineScope.launch { listState.scrollToItem(0) }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp),
@@ -681,6 +689,7 @@ fun LibraryScreen(
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         onShelfItemClick = onShelfItemClick,
                                         onShelfItemLongPress = onShelfItemLongPress,
+                                        endPadding = 40.dp,
                                     )
                                 }
                             }
@@ -732,7 +741,7 @@ fun LibraryScreen(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .padding(end = 34.dp),
+                            .padding(end = 8.dp),
                     )
                 }
             }
@@ -1157,6 +1166,7 @@ private fun LazyListScope.renderLibraryItems(
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
     keyPrefix: String = "",
+    endPadding: Dp = 0.dp,
 ) {
     if (viewMode == LibraryViewMode.GRID) {
         val rows = items.chunked(columns)
@@ -1171,7 +1181,7 @@ private fun LazyListScope.renderLibraryItems(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                    .padding(start = PAGE_GUTTER, end = PAGE_GUTTER + endPadding, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowItems.forEach { item ->
@@ -1199,14 +1209,20 @@ private fun LazyListScope.renderLibraryItems(
         ) { _, item ->
             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
             val isArtist = isArtistItem(item)
-            LibraryItemRow(
-                item = item,
-                isPinned = isPinned,
-                isArtist = isArtist,
-                albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
-                onClick = { onShelfItemClick(item) },
-                onLongPress = { onShelfItemLongPress(item) },
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = endPadding),
+            ) {
+                LibraryItemRow(
+                    item = item,
+                    isPinned = isPinned,
+                    isArtist = isArtist,
+                    albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
+                    onClick = { onShelfItemClick(item) },
+                    onLongPress = { onShelfItemLongPress(item) },
+                )
+            }
         }
     }
 }
