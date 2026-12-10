@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -73,6 +74,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,11 +116,7 @@ import com.music.bitchord.sharedui.resources.switch_to_grid_view
 import com.music.bitchord.sharedui.resources.switch_to_list_view
 import com.music.bitchord.sharedui.resources.artists
 import com.music.bitchord.sharedui.resources.downloaded
-import com.music.bitchord.sharedui.resources.import_csv
-import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify
-import com.music.bitchord.sharedui.resources.import_csv
-import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify_subtitle
 import com.music.bitchord.sharedui.resources.library
 import com.music.bitchord.sharedui.resources.library_sign_in_description
@@ -150,6 +148,7 @@ import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.rememberShelfKeys
 import com.music.bitchord.ui.components.uniqueKeys
 import com.music.bitchord.ui.icons.BitChordIcons
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -180,7 +179,6 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onImportCsvPlaylist: (() -> Unit)? = null,
     onOpenSpotify: (() -> Unit)? = null,
     /** A shelf's "Show all" handler. */
     onShowAll: (HomeShelf) -> Unit,
@@ -214,6 +212,16 @@ fun LibraryScreen(
     val orderedDeviceItems = remember(deviceItems, librarySort) {
         deviceItems.withDeviceDateOrder(librarySort)
     }
+    val artistsForNavigation = remember(state, searchQuery, librarySort, pinnedPlaylists) {
+        val shelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
+        shelves.filter {
+            it.title.equals("Artists", ignoreCase = true) ||
+                it.title.equals("Subscriptions", ignoreCase = true)
+        }.flatMap { it.items.withCloudDateOrder(librarySort) }
+            .distinctBy { it.browseId ?: it.title }
+            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(selectedFilter) {
         listState.scrollToItem(0)
@@ -230,11 +238,12 @@ fun LibraryScreen(
             contentPadding = contentPadding,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding,
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                ) {
                 if (showTitle) {
                     item(key = "title", contentType = LazyContent.HEADER) {
                         Text(
@@ -333,7 +342,6 @@ fun LibraryScreen(
                                 showActions = searchQuery.isBlank(),
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onImportCsvPlaylist = onImportCsvPlaylist,
                                 onOpenSpotify = onOpenSpotify,
                                 onShelfItemClick = onShelfItemClick,
                                 onShelfItemLongPress = onShelfItemLongPress,
@@ -423,7 +431,6 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -610,7 +617,6 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -658,12 +664,7 @@ fun LibraryScreen(
                             }
 
                             LibraryFilter.ARTISTS -> {
-                                val artistShelves = shelves.filter {
-                                    it.title.equals("Artists", ignoreCase = true) ||
-                                        it.title.equals("Subscriptions", ignoreCase = true)
-                                }
-                                val artists = artistShelves.flatMap { it.items.withCloudDateOrder(librarySort) }.distinctBy { it.browseId ?: it.title }
-                                    .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+                                val artists = artistsForNavigation
 
                                 if (artists.isEmpty()) {
                                     item(key = "empty_artists") {
@@ -710,9 +711,104 @@ fun LibraryScreen(
                         }
                     }
                 }
+                }
+
+                if (signedIn && selectedFilter == LibraryFilter.ARTISTS && artistsForNavigation.isNotEmpty()) {
+                    AlphabeticalArtistNavigation(
+                        items = artistsForNavigation,
+                        onLetterSelected = { artistIndex ->
+                            val headerItems =
+                                (if (showTitle) 1 else 0) +
+                                    (if (searchQuery.isBlank()) 1 else 0) + 2
+                            val itemIndex = headerItems + if (libraryViewMode == LibraryViewMode.GRID) {
+                                artistIndex / columns
+                            } else {
+                                artistIndex
+                            }
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(itemIndex)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(end = 34.dp),
+                    )
+                }
             }
         }
     }
+}
+
+/**
+ * Alphabetical side index for quickly jumping through the artist library.
+ * Letters without a matching artist are disabled. The index uses the current
+ * visible ordering and works with both list rows and grid rows.
+ */
+@Composable
+private fun AlphabeticalArtistNavigation(
+    items: List<ShelfItem>,
+    onLetterSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selectedLetter by rememberSaveable { mutableStateOf<Char?>(null) }
+    val firstIndexByLetter = remember(items) {
+        buildMap<Char, Int> {
+            items.forEachIndexed { index, item ->
+                val letter = artistInitial(item.title)
+                if (letter !in this) put(letter, index)
+            }
+        }
+    }
+    val letters = ('A'..'Z').toList() + '#'
+
+    Column(
+        modifier = modifier
+            .width(24.dp)
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        letters.forEach { letter ->
+            val targetIndex = firstIndexByLetter[letter]
+            val enabled = targetIndex != null
+            val selected = selectedLetter == letter
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else Color.Transparent,
+                    )
+                    .clickable(enabled = enabled) {
+                        selectedLetter = letter
+                        onLetterSelected(targetIndex!!)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = letter.toString(),
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Maps accented Latin initials to their base letter and other initials to '#'. */
+private fun artistInitial(title: String): Char {
+    val firstLetter = java.text.Normalizer.normalize(title.trim(), java.text.Normalizer.Form.NFD)
+        .firstOrNull { it.isLetter() }
+        ?.uppercaseChar()
+    return firstLetter?.takeIf { it in 'A'..'Z' } ?: '#'
 }
 
 /**
@@ -930,7 +1026,6 @@ private fun LazyListScope.renderPlaylistTabContent(
     showActions: Boolean,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
-    onImportCsvPlaylist: (() -> Unit)?,
     onOpenSpotify: (() -> Unit)?,
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
@@ -944,11 +1039,6 @@ private fun LazyListScope.renderPlaylistTabContent(
             if (onImportSpotifyPlaylist != null) {
                 item(key = "import_spotify") {
                     ImportSpotifyActionRow(onClick = onImportSpotifyPlaylist)
-                }
-            }
-            if (onImportCsvPlaylist != null) {
-                item(key = "import_csv") {
-                    ImportCsvActionRow(onClick = onImportCsvPlaylist)
                 }
             }
             if (onOpenSpotify != null) {
@@ -991,17 +1081,6 @@ private fun LazyListScope.renderPlaylistTabContent(
                     label = stringResource(Res.string.import_spotify),
                     subtitle = stringResource(Res.string.import_spotify_subtitle),
                     onClick = onImportSpotifyPlaylist,
-                    modifier = mod,
-                )
-            })
-        }
-        if (onImportCsvPlaylist != null) {
-            add(PlaylistGridSlot.Action("action:import_csv") { mod ->
-                NewShelfCard(
-                    icon = BitChordIcons.PlaylistAdd,
-                    label = stringResource(Res.string.import_csv),
-                    subtitle = stringResource(Res.string.import_csv_subtitle),
-                    onClick = onImportCsvPlaylist,
                     modifier = mod,
                 )
             })
@@ -1609,86 +1688,6 @@ private fun ImportSpotifyActionRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(Res.string.import_spotify_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/**
- * Action row for importing a Metrolist / CSV playlist file.
- */
-@Composable
-private fun ImportCsvActionRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(width = 84.dp, height = 54.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(72.dp)
-                    .height(46.dp)
-                    .align(Alignment.TopCenter)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                    .border(
-                        width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(8.dp),
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .size(width = 84.dp, height = 50.dp)
-                    .align(Alignment.BottomCenter)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(10.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = BitChordIcons.PlaylistAdd,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = stringResource(Res.string.import_csv),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = stringResource(Res.string.import_csv_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
