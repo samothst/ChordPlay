@@ -180,6 +180,7 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportCsvPlaylist: (() -> Unit)? = null,
     onOpenSpotify: (() -> Unit)? = null,
     /** A shelf's "Show all" handler. */
     onShowAll: (HomeShelf) -> Unit,
@@ -350,6 +351,7 @@ fun LibraryScreen(
                                 showActions = searchQuery.isBlank(),
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                onImportCsvPlaylist = onImportCsvPlaylist,
                                 onOpenSpotify = onOpenSpotify,
                                 onShelfItemClick = onShelfItemClick,
                                 onShelfItemLongPress = onShelfItemLongPress,
@@ -439,6 +441,7 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -625,6 +628,7 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -1035,6 +1039,7 @@ private fun LazyListScope.renderPlaylistTabContent(
     showActions: Boolean,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
+    onImportCsvPlaylist: (() -> Unit)?,
     onOpenSpotify: (() -> Unit)?,
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
@@ -1048,6 +1053,11 @@ private fun LazyListScope.renderPlaylistTabContent(
             if (onImportSpotifyPlaylist != null) {
                 item(key = "import_spotify") {
                     ImportSpotifyActionRow(onClick = onImportSpotifyPlaylist)
+                }
+            }
+            if (onImportCsvPlaylist != null) {
+                item(key = "import_csv_playlist") {
+                    ImportCsvPlaylistActionRow(onClick = onImportCsvPlaylist)
                 }
             }
             if (onOpenSpotify != null) {
@@ -1090,6 +1100,17 @@ private fun LazyListScope.renderPlaylistTabContent(
                     label = stringResource(Res.string.import_spotify),
                     subtitle = stringResource(Res.string.import_spotify_subtitle),
                     onClick = onImportSpotifyPlaylist,
+                    modifier = mod,
+                )
+            })
+        }
+        if (onImportCsvPlaylist != null) {
+            add(PlaylistGridSlot.Action("action:import_csv_playlist") { mod ->
+                NewShelfCard(
+                    icon = BitChordIcons.Plus,
+                    label = "Import CSV playlist",
+                    subtitle = "Import a playlist from a CSV file",
+                    onClick = onImportCsvPlaylist,
                     modifier = mod,
                 )
             })
@@ -1624,6 +1645,60 @@ private fun NewPlaylistActionRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(Res.string.saved_to_youtube_music),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Action row for importing a playlist from a CSV file.
+ */
+@Composable
+private fun ImportCsvPlaylistActionRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 84.dp, height = 54.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "Import CSV playlist",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = "Import a playlist from a CSV file",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
