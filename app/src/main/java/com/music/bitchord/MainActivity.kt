@@ -423,6 +423,7 @@ import com.music.bitchord.ui.screens.settings.sections.PlayerCardsCustomizeDialo
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibrarySortMenu
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
@@ -1559,6 +1560,9 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    // Keep the selected Library category outside AnimatedContent: detail pages
+    // replace the tab content, and the category must be restored on Back.
+    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
@@ -4901,6 +4905,8 @@ private fun BitChordApp(
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
+                            selectedFilterState = librarySelectedFilter,
+                            onSelectedFilterChange = { librarySelectedFilter = it },
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own playlists get rename and delete on top of what a saved
