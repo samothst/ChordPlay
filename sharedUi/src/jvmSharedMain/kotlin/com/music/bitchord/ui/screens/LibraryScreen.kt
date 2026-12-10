@@ -80,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -88,7 +89,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,7 +180,6 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onImportCsvPlaylist: (() -> Unit)? = null,
     onOpenSpotify: (() -> Unit)? = null,
     /** A shelf's "Show all" handler. */
     onShowAll: (HomeShelf) -> Unit,
@@ -200,9 +199,6 @@ fun LibraryScreen(
     /** Heading visibility. */
     showTitle: Boolean = true,
     richLibraryCards: Boolean = false,
-    /** Optional hoisted filter state so it survives when a detail page covers the library. */
-    selectedFilterState: LibraryFilter? = null,
-    onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = if (richLibraryCards) {
         compactLibraryColumns(maxWidth - PAGE_GUTTER * 2, LocalDensity.current.fontScale)
@@ -211,12 +207,7 @@ fun LibraryScreen(
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val downloadedLabel = stringResource(Res.string.downloaded)
-    var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
-    val selectedFilter = selectedFilterState ?: internalSelectedFilter
-    val updateSelectedFilter: (LibraryFilter) -> Unit = { filter ->
-        if (onSelectedFilterChange != null) onSelectedFilterChange(filter)
-        else internalSelectedFilter = filter
-    }
+    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val orderedDeviceItems = remember(deviceItems, librarySort) {
@@ -232,6 +223,10 @@ fun LibraryScreen(
             .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
     }
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(selectedFilter) {
+        listState.scrollToItem(0)
+    }
 
     PullToRefresh(
         refreshing = refreshing,
@@ -289,10 +284,7 @@ fun LibraryScreen(
                 item(key = "filter_chips", contentType = LazyContent.HEADER) {
                     LibraryFilterChips(
                         selectedFilter = selectedFilter,
-                        onFilterSelect = { filter ->
-                            updateSelectedFilter(filter)
-                            coroutineScope.launch { listState.scrollToItem(0) }
-                        },
+                        onFilterSelect = { selectedFilter = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp),
@@ -351,7 +343,6 @@ fun LibraryScreen(
                                 showActions = searchQuery.isBlank(),
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onImportCsvPlaylist = onImportCsvPlaylist,
                                 onOpenSpotify = onOpenSpotify,
                                 onShelfItemClick = onShelfItemClick,
                                 onShelfItemLongPress = onShelfItemLongPress,
@@ -441,7 +432,6 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -628,7 +618,6 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -693,7 +682,6 @@ fun LibraryScreen(
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         onShelfItemClick = onShelfItemClick,
                                         onShelfItemLongPress = onShelfItemLongPress,
-                                        endPadding = 40.dp,
                                     )
                                 }
                             }
@@ -744,8 +732,12 @@ fun LibraryScreen(
                         },
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
+                            // Keep the index above the scrolling content so its hit targets
+                            // are not intercepted by the LazyColumn/FastScroller layer.
+                            .zIndex(10f)
                             .fillMaxHeight()
-                            .padding(end = 8.dp),
+                            // Leave room for the floating actions at the top-right.
+                            .padding(top = 76.dp, bottom = 28.dp, end = 8.dp),
                     )
                 }
             }
@@ -777,8 +769,9 @@ private fun AlphabeticalArtistNavigation(
 
     Column(
         modifier = modifier
-            .width(24.dp)
-            .padding(vertical = 8.dp),
+            // A wider hit area makes the narrow side index practical on touch screens.
+            .width(36.dp)
+            .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1039,7 +1032,6 @@ private fun LazyListScope.renderPlaylistTabContent(
     showActions: Boolean,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
-    onImportCsvPlaylist: (() -> Unit)?,
     onOpenSpotify: (() -> Unit)?,
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
@@ -1053,11 +1045,6 @@ private fun LazyListScope.renderPlaylistTabContent(
             if (onImportSpotifyPlaylist != null) {
                 item(key = "import_spotify") {
                     ImportSpotifyActionRow(onClick = onImportSpotifyPlaylist)
-                }
-            }
-            if (onImportCsvPlaylist != null) {
-                item(key = "import_csv_playlist") {
-                    ImportCsvPlaylistActionRow(onClick = onImportCsvPlaylist)
                 }
             }
             if (onOpenSpotify != null) {
@@ -1100,17 +1087,6 @@ private fun LazyListScope.renderPlaylistTabContent(
                     label = stringResource(Res.string.import_spotify),
                     subtitle = stringResource(Res.string.import_spotify_subtitle),
                     onClick = onImportSpotifyPlaylist,
-                    modifier = mod,
-                )
-            })
-        }
-        if (onImportCsvPlaylist != null) {
-            add(PlaylistGridSlot.Action("action:import_csv_playlist") { mod ->
-                NewShelfCard(
-                    icon = BitChordIcons.Plus,
-                    label = "Import CSV playlist",
-                    subtitle = "Import a playlist from a CSV file",
-                    onClick = onImportCsvPlaylist,
                     modifier = mod,
                 )
             })
@@ -1187,7 +1163,6 @@ private fun LazyListScope.renderLibraryItems(
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
     keyPrefix: String = "",
-    endPadding: Dp = 0.dp,
 ) {
     if (viewMode == LibraryViewMode.GRID) {
         val rows = items.chunked(columns)
@@ -1202,7 +1177,7 @@ private fun LazyListScope.renderLibraryItems(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = PAGE_GUTTER, end = PAGE_GUTTER + endPadding, top = 6.dp, bottom = 6.dp),
+                    .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowItems.forEach { item ->
@@ -1230,20 +1205,14 @@ private fun LazyListScope.renderLibraryItems(
         ) { _, item ->
             val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
             val isArtist = isArtistItem(item)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = endPadding),
-            ) {
-                LibraryItemRow(
-                    item = item,
-                    isPinned = isPinned,
-                    isArtist = isArtist,
-                    albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
-                    onClick = { onShelfItemClick(item) },
-                    onLongPress = { onShelfItemLongPress(item) },
-                )
-            }
+            LibraryItemRow(
+                item = item,
+                isPinned = isPinned,
+                isArtist = isArtist,
+                albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
+                onClick = { onShelfItemClick(item) },
+                onLongPress = { onShelfItemLongPress(item) },
+            )
         }
     }
 }
@@ -1645,60 +1614,6 @@ private fun NewPlaylistActionRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(Res.string.saved_to_youtube_music),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/**
- * Action row for importing a playlist from a CSV file.
- */
-@Composable
-private fun ImportCsvPlaylistActionRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 84.dp, height = 54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Folder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "Import CSV playlist",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "Import a playlist from a CSV file",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
