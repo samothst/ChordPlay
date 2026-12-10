@@ -4692,7 +4692,7 @@ private fun BitChordApp(
                                         id = song.videoId,
                                         title = song.title,
                                         subtitle = song.artist.ifEmpty { "" },
-                                        artworkUrl = song.thumbnailUrl,
+                                        ar tworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
                                     playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
@@ -4911,7 +4911,7 @@ private fun BitChordApp(
                                                      },
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
-                            // own playlists get rename and delete on top of what a saved
+                            // own p exlaylists get rename and delete on top of what a saved
                             // album or a Liked Music card gets. Holding an artist still
                             // does nothing; see [onBrowseLongPress].
                             onShelfItemLongPress = onBrowseLongPress,
