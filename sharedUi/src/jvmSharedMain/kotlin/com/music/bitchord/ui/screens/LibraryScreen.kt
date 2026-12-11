@@ -117,6 +117,8 @@ import com.music.bitchord.sharedui.resources.switch_to_grid_view
 import com.music.bitchord.sharedui.resources.switch_to_list_view
 import com.music.bitchord.sharedui.resources.artists
 import com.music.bitchord.sharedui.resources.downloaded
+import com.music.bitchord.sharedui.resources.import_csv
+import com.music.bitchord.sharedui.resources.import_csv_subtitle
 import com.music.bitchord.sharedui.resources.import_spotify
 import com.music.bitchord.sharedui.resources.import_spotify_subtitle
 import com.music.bitchord.sharedui.resources.library
