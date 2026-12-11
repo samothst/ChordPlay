@@ -206,6 +206,11 @@ private const val MAX_ARTIST_SONGS = 20
 private const val SONGS_PER_COLUMN = 4
 private const val ARTIST_ROW_MAX_ITEMS = 5
 
+/** Titles YouTube gives the albums shelf of an artist page, lower-cased, across its main languages. */
+private val ALBUM_SHELF_TITLES = setOf(
+    "albums", "album", "alben", "álbumes", "albumes", "álbuns", "albums studio", "albümler",
+)
+
 /** The artist photo, very slightly taller than it is wide. */
 private const val ARTIST_PHOTO_RATIO = 0.95f
 
@@ -727,6 +732,54 @@ fun DetailScreen(
             }
             if (!isArtist) aboutItem()
 
+            // On an artist page the Albums shelf goes above Top songs; the other shelves keep
+            // their place below. -1 when the page has no shelf titled "Albums".
+            val albumsFirstIndex = if (isArtist) {
+                page.sections.indexOfFirst { it.title.trim().lowercase() in ALBUM_SHELF_TITLES }
+            } else {
+                -1
+            }
+            fun LazyListScope.sectionItems(indices: List<Int>) {
+                itemsIndexed(
+                    indices,
+                    key = { _, index -> "section:$index:${page.sections[index].title}" },
+                    contentType = { _, _ -> LazyContent.SHELF },
+                ) { _, index ->
+                    val shelf = page.sections[index]
+                    val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
+                    val displayItems = remember(shelf.items) {
+                        if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
+                    }
+                    val displayKeys = rememberShelfKeys(displayItems)
+                    Column(Modifier.padding(top = 22.dp)) {
+                        SectionHeading(
+                            title = shelf.title,
+                            palette = palette,
+                            onShowAll = if (canShowAll) { { onActiveShelfChange(shelf) } } else null,
+                            horizontalPadding = ARTIST_CONTENT_GUTTER,
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            itemsIndexed(
+                                displayItems,
+                                key = { i, _ -> displayKeys[i] },
+                                contentType = { _, _ -> LazyContent.CARD },
+                            ) { _, item ->
+                                SectionCard(
+                                    item = item,
+                                    palette = palette,
+                                    onClick = { onSectionItemClick(item) },
+                                    onLongPress = onSectionItemLongPress?.let { { it(item) } },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (albumsFirstIndex >= 0) sectionItems(listOf(albumsFirstIndex))
+
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
                 is UiState.Error -> item(key = "error", contentType = LazyContent.MESSAGE) {
@@ -764,6 +817,7 @@ fun DetailScreen(
                     // An artist's full song list would bury the album shelves, so
                     // it pages sideways four at a time and stops at twenty.
                     item(key = "top-songs", contentType = LazyContent.SHELF) {
+                        if (albumsFirstIndex >= 0) Spacer(Modifier.height(22.dp))
                         val top = remember(state.data) { state.data.take(MAX_ARTIST_SONGS) }
                         val topColumns = remember(top) { top.chunked(SONGS_PER_COLUMN) }
                         val topKeys = remember(topColumns) { uniqueKeys(topColumns) { it.first().videoId } }
@@ -916,43 +970,9 @@ fun DetailScreen(
                 }
             }
 
-            // Albums / Singles & EPs carousels (artist pages).
-            itemsIndexed(
-                page.sections,
-                key = { index, shelf -> "section:$index:${shelf.title}" },
-                contentType = { _, _ -> LazyContent.SHELF },
-            ) { _, shelf ->
-                val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
-                val displayItems = remember(shelf.items) {
-                    if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
-                }
-                val displayKeys = rememberShelfKeys(displayItems)
-                Column(Modifier.padding(top = 22.dp)) {
-                    SectionHeading(
-                        title = shelf.title,
-                        palette = palette,
-                        onShowAll = if (canShowAll) { { onActiveShelfChange(shelf) } } else null,
-                        horizontalPadding = ARTIST_CONTENT_GUTTER,
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        itemsIndexed(
-                            displayItems,
-                            key = { index, _ -> displayKeys[index] },
-                            contentType = { _, _ -> LazyContent.CARD },
-                        ) { _, item ->
-                            SectionCard(
-                                item = item,
-                                palette = palette,
-                                onClick = { onSectionItemClick(item) },
-                                onLongPress = onSectionItemLongPress?.let { { it(item) } },
-                            )
-                        }
-                    }
-                }
-            }
+            // Singles & EPs, Videos... : every other shelf, after the songs. The Albums shelf
+            // (when there is one) was already drawn above Top songs.
+            sectionItems(page.sections.indices.filter { it != albumsFirstIndex })
 
             // Live Stations shelf at the bottom after all release categories, directly above About.
             if (isArtist && artistLiveStations.isNotEmpty()) {
