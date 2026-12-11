@@ -157,6 +157,7 @@ import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.rememberShelfKeys
 import com.music.bitchord.ui.components.uniqueKeys
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.player.PlayerPlatform
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -813,6 +814,24 @@ private fun AlphabeticalIndexBar(
     val currentLetters by rememberUpdatedState(firstIndexByLetter)
     val currentOnSelected by rememberUpdatedState(onLetterSelected)
 
+    // Liquid Glass when it is switched on (null otherwise), else a soft frosted bubble.
+    val glassPill = PlayerPlatform.host.playerControlGlassModifier(
+        shape = CircleShape,
+        accentColor = null,
+        showBorder = true,
+    )
+    val selectedPill = glassPill ?: remember {
+        Modifier
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f)),
+                ),
+                CircleShape,
+            )
+            .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+    }
+
     Column(
         modifier = modifier
             .width(LETTER_BAR_WIDTH)
@@ -860,24 +879,29 @@ private fun AlphabeticalIndexBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else Color.Transparent,
-                    ),
+                    .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = letter.toString(),
-                    fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = when {
-                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
-                    },
-                )
+                // The selected letter sits in a round Liquid Glass bubble, the same material as
+                // the dock and the player controls.
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                        .then(if (selected) selectedPill else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = letter.toString(),
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            selected -> Color.White
+                            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                        },
+                    )
+                }
             }
         }
     }
