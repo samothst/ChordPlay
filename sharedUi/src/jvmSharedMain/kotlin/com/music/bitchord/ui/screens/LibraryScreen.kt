@@ -277,6 +277,8 @@ fun LibraryScreen(
     }
     val showLetterBar = indexedItems.isNotEmpty()
     val contentEndInset = if (showLetterBar) LETTER_BAR_CLEARANCE else PAGE_GUTTER
+    // The search row and the tabs stop short of the letter bar too, like the cards below.
+    val headerEndInset = if (showLetterBar) LETTER_BAR_CLEARANCE - PAGE_GUTTER else 0.dp
     val perRow = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
     // Lazy items sitting above the first indexed item: title, replay, search field, chips,
     // and on the All tab the quick-link rows.
@@ -369,7 +371,7 @@ fun LibraryScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
+                            .padding(end = headerEndInset, bottom = 6.dp),
                     )
                 }
 
@@ -380,7 +382,7 @@ fun LibraryScreen(
                         onFilterSelect = onFilterSelect,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
+                            .padding(end = headerEndInset, bottom = 6.dp),
                     )
                 }
 
@@ -782,7 +784,10 @@ fun LibraryScreen(
                                 // Clear of the floating history/profile pill at the top and of the
                                 // mini player + tab bar at the bottom, whatever their height.
                                 top = contentPadding.calculateTopPadding() + 8.dp,
-                                bottom = contentPadding.calculateBottomPadding(),
+                                // A little less than the dock's clearance, so the letters
+                                // spread out and Z / # sit lower, just above the mini player.
+                                bottom = (contentPadding.calculateBottomPadding() - 44.dp)
+                                    .coerceAtLeast(0.dp),
                                 end = LETTER_BAR_END_MARGIN,
                             ),
                     )
