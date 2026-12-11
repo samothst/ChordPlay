@@ -479,7 +479,7 @@ fun LibraryScreen(
                         }
                         else -> {
                             if (links.isNotEmpty() && selectedFilter == LibraryFilter.ALL) {
-                                val filteredLinks = (links.map { it.item } + orderedDeviceItems)
+                                val filteredLinks = (links.map { it.item }.filter { it.browseId != "local:cache" } + orderedDeviceItems)
                                     .distinctBy { it.browseId ?: it.title }
                                     .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
                                 renderLibraryItems(
@@ -568,7 +568,7 @@ fun LibraryScreen(
                                 }
                             }
                             LibraryFilter.ALL -> {
-                                val offlineItems = (links.map { it.item } + orderedDeviceItems)
+                                val offlineItems = (links.map { it.item }.filter { it.browseId != "local:cache" } + orderedDeviceItems)
                                     .distinctBy { it.browseId ?: it.title }
                                     .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
                                 if (offlineItems.isNotEmpty()) {
@@ -777,7 +777,13 @@ fun LibraryScreen(
                             .fillMaxHeight()
                             // Leave room for the floating actions at the top-right. The end
                             // margin keeps the letters out of the system back-gesture strip.
-                            .padding(top = 76.dp, bottom = 28.dp, end = LETTER_BAR_END_MARGIN),
+                            .padding(
+                                // Clear of the floating history/profile pill at the top and of the
+                                // mini player + tab bar at the bottom, whatever their height.
+                                top = contentPadding.calculateTopPadding() + 8.dp,
+                                bottom = contentPadding.calculateBottomPadding(),
+                                end = LETTER_BAR_END_MARGIN,
+                            ),
                     )
                 }
             }
@@ -917,7 +923,9 @@ private fun buildAllTabItems(
             browseId = "local:all",
         )
     val cachedSongsItem = links.firstOrNull { it.item.browseId == "local:cache" }?.item
-    val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
+    // The cache tile is deliberately not shown on the All tab (still reachable from Downloads);
+    // its key stays in [quickKeys] so it can never reappear in the list below.
+    val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem)
     val filteredQuick = if (searchQuery.isBlank()) {
         quickItems
     } else {
@@ -925,7 +933,8 @@ private fun buildAllTabItems(
         quickItems.filter { it.title.contains(q, ignoreCase = true) }
     }
 
-    val quickKeys = quickItems.mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
+    val quickKeys = (quickItems + listOfNotNull(cachedSongsItem))
+        .mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
     val recentItems = shelves.flatMap { shelf ->
         if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
             shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
