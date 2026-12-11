@@ -15,6 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -71,15 +73,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,6 +95,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -214,7 +220,14 @@ fun LibraryScreen(
     val downloadedLabel = stringResource(Res.string.downloaded)
     var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     val selectedFilter = selectedFilterState ?: internalSelectedFilter
+    val coroutineScope = rememberCoroutineScope()
     val onFilterSelect: (LibraryFilter) -> Unit = { filter ->
+        // Jump back to the top only when the user actually switches tab. This used to be a
+        // LaunchedEffect(selectedFilter), which also fired when the screen re-entered the
+        // composition after an artist/album page was popped, wiping the scroll position.
+        if (filter != selectedFilter) {
+            coroutineScope.launch { listState.scrollToItem(0) }
+        }
         if (onSelectedFilterChange != null) {
             onSelectedFilterChange(filter)
         } else {
@@ -235,10 +248,76 @@ fun LibraryScreen(
             .distinctBy { it.browseId ?: it.title }
             .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
     }
-    val coroutineScope = rememberCoroutineScope()
+    val pinnedSet = remember(pinnedPlaylists) { pinnedPlaylists.toSet() }
+    val allTab = remember(state, links, searchQuery, librarySort, pinnedPlaylists, downloadedLabel, selectedFilter) {
+        if (selectedFilter == LibraryFilter.ALL && state is UiState.Success) {
+            buildAllTabItems(
+                shelves = state.data.shelves,
+                links = links,
+                downloadedLabel = downloadedLabel,
+                searchQuery = searchQuery,
+                librarySort = librarySort,
+                pinnedPlaylists = pinnedPlaylists,
+            )
+        } else {
+            AllTabItems(emptyList(), emptyList())
+        }
+    }
 
-    LaunchedEffect(selectedFilter) {
-        listState.scrollToItem(0)
+    // What the letter index jumps through. Artists tab: the subscribed artists. All tab: the
+    // mixed list under the quick links, but only when it is sorted by title, otherwise a
+    // letter would point at an arbitrary row.
+    val indexedItems: List<ShelfItem> = when {
+        !signedIn || state !is UiState.Success -> emptyList()
+        selectedFilter == LibraryFilter.ARTISTS -> artistsForNavigation
+        selectedFilter == LibraryFilter.ALL &&
+            (librarySort == LibrarySort.TITLE_ASC || librarySort == LibrarySort.TITLE_DESC) -> allTab.recent
+        else -> emptyList()
+    }
+    val showLetterBar = indexedItems.isNotEmpty()
+    val contentEndInset = if (showLetterBar) LETTER_BAR_CLEARANCE else PAGE_GUTTER
+    val perRow = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
+    // Lazy items sitting above the first indexed item: title, replay, search field, chips,
+    // and on the All tab the quick-link rows.
+    val leadingRows = (if (showTitle) 1 else 0) +
+        (if (searchQuery.isBlank()) 1 else 0) + 2 +
+        if (selectedFilter == LibraryFilter.ALL) (allTab.quick.size + perRow - 1) / perRow else 0
+    val letterIndex = remember(indexedItems, pinnedSet) {
+        buildMap<Char, Int> {
+            indexedItems.forEachIndexed { index, item ->
+                // Pinned playlists are floated to the top whatever their title says.
+                if (item.browseId != null && item.browseId in pinnedSet) return@forEachIndexed
+                val letter = artistInitial(item.title)
+                if (letter !in this) put(letter, index)
+            }
+        }
+    }
+    var tappedLetter by remember { mutableStateOf<Char?>(null) }
+    // The letter of the row at the top of the viewport; follows the scroll. A letter that
+    // was just tapped stays selected while its row is on screen (the end of the list cannot
+    // always scroll that row to the very top).
+    val activeLetter by remember(indexedItems, pinnedSet, leadingRows, perRow, letterIndex) {
+        derivedStateOf {
+            if (indexedItems.isEmpty()) {
+                null
+            } else {
+                val lastIndex = indexedItems.lastIndex
+                val firstRow = (listState.firstVisibleItemIndex - leadingRows).coerceAtLeast(0)
+                val firstItem = (firstRow * perRow).coerceIn(0, lastIndex)
+                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                val lastRow = (lastVisible - leadingRows).coerceAtLeast(0)
+                val lastItem = (lastRow * perRow + perRow - 1).coerceIn(firstItem, lastIndex)
+                val tapped = tappedLetter
+                val tappedAt = tapped?.let { letterIndex[it] }
+                if (tapped != null && tappedAt != null && tappedAt in firstItem..lastItem) {
+                    tapped
+                } else {
+                    var i = firstItem
+                    while (i < lastIndex && indexedItems[i].browseId.let { it != null && it in pinnedSet }) i++
+                    artistInitial(indexedItems[i].title)
+                }
+            }
+        }
     }
 
     PullToRefresh(
@@ -528,83 +607,30 @@ fun LibraryScreen(
 
                         when (selectedFilter) {
                             LibraryFilter.ALL -> {
-                                // Quick links also include the cache when its Storage switch is on.
-                                val likedMusicItem = shelves.flatMap { it.items }.firstOrNull {
-                                    it.browseId == "VLLM" || it.browseId == "LM" ||
-                                        it.title.equals("Liked Music", ignoreCase = true) ||
-                                        it.title.equals("Liked Songs", ignoreCase = true)
-                                } ?: ShelfItem(
-                                    title = "Liked Music",
-                                    subtitle = "Auto playlist",
-                                    thumbnailUrl = null,
-                                    videoId = null,
-                                    browseId = YtMusicRepository.LIKED_MUSIC,
-                                )
-
-                                val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
-                                    ?: ShelfItem(
-                                        title = downloadedLabel,
-                                        subtitle = "",
-                                        thumbnailUrl = null,
-                                        videoId = null,
-                                        browseId = "local:downloads",
-                                    )
-
-                                val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
-                                    ?: ShelfItem(
-                                        title = "Local Music",
-                                        subtitle = "",
-                                        thumbnailUrl = null,
-                                        videoId = null,
-                                        browseId = "local:all",
-                                    )
-
-                                val cachedSongsItem = links.firstOrNull { it.item.browseId == "local:cache" }?.item
-                                val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
-                                val filteredQuick = if (searchQuery.isBlank()) {
-                                    quickItems
-                                } else {
-                                    val q = searchQuery.trim()
-                                    quickItems.filter { it.title.contains(q, ignoreCase = true) }
-                                }
-
-                                if (filteredQuick.isNotEmpty()) {
+                                if (allTab.quick.isNotEmpty()) {
                                     renderLibraryItems(
                                         columns = columns,
                                         richArtwork = richLibraryCards,
-                                        items = filteredQuick,
+                                        items = allTab.quick,
                                         viewMode = libraryViewMode,
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         onShelfItemClick = onShelfItemClick,
                                         onShelfItemLongPress = onShelfItemLongPress,
                                         keyPrefix = "quick:",
+                                        endInset = contentEndInset,
                                     )
                                 }
-
-                                // Recent items across all categories
-                                val quickKeys = quickItems.mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
-                                val recentItems = shelves.flatMap { shelf ->
-                                    if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
-                                        shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
-                                    } else {
-                                        shelf.items.withCloudDateOrder(librarySort)
-                                    }
-                                }.filter {
-                                    it.browseId !in quickKeys &&
-                                        !it.title.equals("Liked Music", ignoreCase = true) &&
-                                        !it.title.equals("Liked Songs", ignoreCase = true)
-                                }.distinctBy { it.browseId ?: it.title }
-                                    .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
 
                                 renderLibraryItems(
                                     columns = columns,
                                     richArtwork = richLibraryCards,
-                                    items = recentItems,
+                                    items = allTab.recent,
                                     viewMode = libraryViewMode,
                                     pinnedPlaylists = pinnedPlaylists.toSet(),
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
                                     keyPrefix = "recent:",
+                                    endInset = contentEndInset,
                                 )
                             }
 
@@ -698,6 +724,7 @@ fun LibraryScreen(
                                         pinnedPlaylists = pinnedPlaylists.toSet(),
                                         onShelfItemClick = onShelfItemClick,
                                         onShelfItemLongPress = onShelfItemLongPress,
+                                        endInset = contentEndInset,
                                     )
                                 }
                             }
@@ -730,20 +757,16 @@ fun LibraryScreen(
                 }
                 }
 
-                if (signedIn && selectedFilter == LibraryFilter.ARTISTS && artistsForNavigation.isNotEmpty()) {
-                    AlphabeticalArtistNavigation(
-                        items = artistsForNavigation,
-                        onLetterSelected = { artistIndex ->
-                            val headerItems =
-                                (if (showTitle) 1 else 0) +
-                                    (if (searchQuery.isBlank()) 1 else 0) + 2
-                            val itemIndex = headerItems + if (libraryViewMode == LibraryViewMode.GRID) {
-                                artistIndex / columns
-                            } else {
-                                artistIndex
-                            }
+                if (showLetterBar) {
+                    AlphabeticalIndexBar(
+                        firstIndexByLetter = letterIndex,
+                        activeLetter = activeLetter,
+                        onLetterSelected = { letter, itemIndex, dragging ->
+                            tappedLetter = letter
+                            val target = leadingRows + itemIndex / perRow
                             coroutineScope.launch {
-                                listState.animateScrollToItem(itemIndex)
+                                if (dragging) listState.scrollToItem(target)
+                                else listState.animateScrollToItem(target)
                             }
                         },
                         modifier = Modifier
@@ -752,8 +775,9 @@ fun LibraryScreen(
                             // are not intercepted by the LazyColumn/FastScroller layer.
                             .zIndex(10f)
                             .fillMaxHeight()
-                            // Leave room for the floating actions at the top-right.
-                            .padding(top = 76.dp, bottom = 28.dp, end = 8.dp),
+                            // Leave room for the floating actions at the top-right. The end
+                            // margin keeps the letters out of the system back-gesture strip.
+                            .padding(top = 76.dp, bottom = 28.dp, end = LETTER_BAR_END_MARGIN),
                     )
                 }
             }
@@ -761,40 +785,72 @@ fun LibraryScreen(
     }
 }
 
+private val LETTER_BAR_WIDTH = 32.dp
+private val LETTER_BAR_END_MARGIN = 14.dp
+/** Space kept free on the right of the content so cards never run under the letter bar. */
+private val LETTER_BAR_CLEARANCE = LETTER_BAR_WIDTH + LETTER_BAR_END_MARGIN + 6.dp
+private val INDEX_LETTERS: List<Char> = ('A'..'Z').toList() + '#'
+
 /**
- * Alphabetical side index for quickly jumping through the artist library.
- * Letters without a matching artist are disabled. The index uses the current
- * visible ordering and works with both list rows and grid rows.
+ * Alphabetical side index. One pointer handler covers the whole strip, so a tap anywhere in a
+ * letter's slot (not just on the glyph) jumps there, and dragging along the strip scrubs
+ * through the list. Letters without a matching item are skipped: a touch on one picks the
+ * nearest letter above it that has items.
  */
 @Composable
-private fun AlphabeticalArtistNavigation(
-    items: List<ShelfItem>,
-    onLetterSelected: (Int) -> Unit,
+private fun AlphabeticalIndexBar(
+    firstIndexByLetter: Map<Char, Int>,
+    activeLetter: Char?,
+    onLetterSelected: (letter: Char, itemIndex: Int, dragging: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedLetter by rememberSaveable { mutableStateOf<Char?>(null) }
-    val firstIndexByLetter = remember(items) {
-        buildMap<Char, Int> {
-            items.forEachIndexed { index, item ->
-                val letter = artistInitial(item.title)
-                if (letter !in this) put(letter, index)
-            }
-        }
-    }
-    val letters = ('A'..'Z').toList() + '#'
+    val currentLetters by rememberUpdatedState(firstIndexByLetter)
+    val currentOnSelected by rememberUpdatedState(onLetterSelected)
 
     Column(
         modifier = modifier
-            // A wider hit area makes the narrow side index practical on touch screens.
-            .width(36.dp)
-            .padding(vertical = 4.dp),
+            .width(LETTER_BAR_WIDTH)
+            .padding(vertical = 4.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val height = size.height.toFloat()
+                    if (height <= 0f) return@awaitEachGesture
+
+                    fun letterAt(y: Float): Char? {
+                        val slot = (y / height * INDEX_LETTERS.size).toInt()
+                            .coerceIn(0, INDEX_LETTERS.lastIndex)
+                        val map = currentLetters
+                        for (i in slot downTo 0) if (INDEX_LETTERS[i] in map) return INDEX_LETTERS[i]
+                        for (i in slot..INDEX_LETTERS.lastIndex) if (INDEX_LETTERS[i] in map) return INDEX_LETTERS[i]
+                        return null
+                    }
+
+                    var last: Char? = null
+                    fun select(y: Float, dragging: Boolean) {
+                        val letter = letterAt(y) ?: return
+                        if (letter == last) return
+                        last = letter
+                        currentLetters[letter]?.let { currentOnSelected(letter, it, dragging) }
+                    }
+
+                    down.consume()
+                    select(down.position.y, dragging = false)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        select(change.position.y, dragging = true)
+                    }
+                }
+            },
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        letters.forEach { letter ->
-            val targetIndex = firstIndexByLetter[letter]
-            val enabled = targetIndex != null
-            val selected = selectedLetter == letter
+        INDEX_LETTERS.forEach { letter ->
+            val enabled = letter in firstIndexByLetter
+            val selected = activeLetter == letter
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -803,11 +859,7 @@ private fun AlphabeticalArtistNavigation(
                     .background(
                         if (selected) MaterialTheme.colorScheme.primaryContainer
                         else Color.Transparent,
-                    )
-                    .clickable(enabled = enabled) {
-                        selectedLetter = letter
-                        onLetterSelected(targetIndex!!)
-                    },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -823,6 +875,71 @@ private fun AlphabeticalArtistNavigation(
             }
         }
     }
+}
+
+/** The two halves of the All tab: the quick links, then everything else in the list. */
+private class AllTabItems(val quick: List<ShelfItem>, val recent: List<ShelfItem>)
+
+/** Same content the All tab always showed, built outside the lazy scope so the index can use it. */
+private fun buildAllTabItems(
+    shelves: List<HomeShelf>,
+    links: List<LibraryLink>,
+    downloadedLabel: String,
+    searchQuery: String,
+    librarySort: LibrarySort,
+    pinnedPlaylists: List<String>,
+): AllTabItems {
+    val likedMusicItem = shelves.flatMap { it.items }.firstOrNull {
+        it.browseId == "VLLM" || it.browseId == "LM" ||
+            it.title.equals("Liked Music", ignoreCase = true) ||
+            it.title.equals("Liked Songs", ignoreCase = true)
+    } ?: ShelfItem(
+        title = "Liked Music",
+        subtitle = "Auto playlist",
+        thumbnailUrl = null,
+        videoId = null,
+        browseId = YtMusicRepository.LIKED_MUSIC,
+    )
+    val downloadsItem = links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+        ?: ShelfItem(
+            title = downloadedLabel,
+            subtitle = "",
+            thumbnailUrl = null,
+            videoId = null,
+            browseId = "local:downloads",
+        )
+    val localMusicItem = links.firstOrNull { it.item.browseId == "local:all" }?.item
+        ?: ShelfItem(
+            title = "Local Music",
+            subtitle = "",
+            thumbnailUrl = null,
+            videoId = null,
+            browseId = "local:all",
+        )
+    val cachedSongsItem = links.firstOrNull { it.item.browseId == "local:cache" }?.item
+    val quickItems = listOfNotNull(likedMusicItem, downloadsItem, localMusicItem, cachedSongsItem)
+    val filteredQuick = if (searchQuery.isBlank()) {
+        quickItems
+    } else {
+        val q = searchQuery.trim()
+        quickItems.filter { it.title.contains(q, ignoreCase = true) }
+    }
+
+    val quickKeys = quickItems.mapNotNullTo(mutableSetOf("VLLM", "LM")) { it.browseId }
+    val recentItems = shelves.flatMap { shelf ->
+        if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
+            shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
+        } else {
+            shelf.items.withCloudDateOrder(librarySort)
+        }
+    }.filter {
+        it.browseId !in quickKeys &&
+            !it.title.equals("Liked Music", ignoreCase = true) &&
+            !it.title.equals("Liked Songs", ignoreCase = true)
+    }.distinctBy { it.browseId ?: it.title }
+        .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+
+    return AllTabItems(filteredQuick, recentItems)
 }
 
 /** Maps accented Latin initials to their base letter and other initials to '#'. */
@@ -1196,6 +1313,8 @@ private fun LazyListScope.renderLibraryItems(
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
     keyPrefix: String = "",
+    /** Right-hand space to keep free (the letter index); cards shrink to fit. */
+    endInset: Dp = PAGE_GUTTER,
 ) {
     if (viewMode == LibraryViewMode.GRID) {
         val rows = items.chunked(columns)
@@ -1210,7 +1329,7 @@ private fun LazyListScope.renderLibraryItems(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                    .padding(start = PAGE_GUTTER, end = endInset, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 rowItems.forEach { item ->
@@ -1245,6 +1364,7 @@ private fun LazyListScope.renderLibraryItems(
                 albumSleeve = richArtwork && libraryArtworkType(item) == BrowseType.ALBUM,
                 onClick = { onShelfItemClick(item) },
                 onLongPress = { onShelfItemLongPress(item) },
+                modifier = Modifier.padding(end = (endInset - PAGE_GUTTER).coerceAtLeast(0.dp)),
             )
         }
     }
