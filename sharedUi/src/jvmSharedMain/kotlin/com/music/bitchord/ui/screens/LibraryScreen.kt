@@ -180,7 +180,10 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportCsvPlaylist: (() -> Unit)? = null,
     onOpenSpotify: (() -> Unit)? = null,
+    selectedFilterState: LibraryFilter? = null,
+    onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
     /** A shelf's "Show all" handler. */
     onShowAll: (HomeShelf) -> Unit,
     /** Replay header cards at the head of the library. */
@@ -207,7 +210,15 @@ fun LibraryScreen(
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val downloadedLabel = stringResource(Res.string.downloaded)
-    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    val selectedFilter = selectedFilterState ?: internalSelectedFilter
+    val onFilterSelect: (LibraryFilter) -> Unit = { filter ->
+        if (onSelectedFilterChange != null) {
+            onSelectedFilterChange(filter)
+        } else {
+            internalSelectedFilter = filter
+        }
+    }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val orderedDeviceItems = remember(deviceItems, librarySort) {
@@ -284,7 +295,7 @@ fun LibraryScreen(
                 item(key = "filter_chips", contentType = LazyContent.HEADER) {
                     LibraryFilterChips(
                         selectedFilter = selectedFilter,
-                        onFilterSelect = { selectedFilter = it },
+                        onFilterSelect = onFilterSelect,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp),
@@ -343,6 +354,7 @@ fun LibraryScreen(
                                 showActions = searchQuery.isBlank(),
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                onImportCsvPlaylist = onImportCsvPlaylist,
                                 onOpenSpotify = onOpenSpotify,
                                 onShelfItemClick = onShelfItemClick,
                                 onShelfItemLongPress = onShelfItemLongPress,
@@ -432,6 +444,7 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -618,6 +631,7 @@ fun LibraryScreen(
                                     showActions = searchQuery.isBlank(),
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                    onImportCsvPlaylist = onImportCsvPlaylist,
                                     onOpenSpotify = onOpenSpotify,
                                     onShelfItemClick = onShelfItemClick,
                                     onShelfItemLongPress = onShelfItemLongPress,
@@ -1032,6 +1046,7 @@ private fun LazyListScope.renderPlaylistTabContent(
     showActions: Boolean,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)?,
+    onImportCsvPlaylist: (() -> Unit)?,
     onOpenSpotify: (() -> Unit)?,
     onShelfItemClick: (ShelfItem) -> Unit,
     onShelfItemLongPress: (ShelfItem) -> Unit,
@@ -1045,6 +1060,11 @@ private fun LazyListScope.renderPlaylistTabContent(
             if (onImportSpotifyPlaylist != null) {
                 item(key = "import_spotify") {
                     ImportSpotifyActionRow(onClick = onImportSpotifyPlaylist)
+                }
+            }
+            if (onImportCsvPlaylist != null) {
+                item(key = "import_csv") {
+                    ImportCsvActionRow(onClick = onImportCsvPlaylist)
                 }
             }
             if (onOpenSpotify != null) {
@@ -1087,6 +1107,17 @@ private fun LazyListScope.renderPlaylistTabContent(
                     label = stringResource(Res.string.import_spotify),
                     subtitle = stringResource(Res.string.import_spotify_subtitle),
                     onClick = onImportSpotifyPlaylist,
+                    modifier = mod,
+                )
+            })
+        }
+        if (onImportCsvPlaylist != null) {
+            add(PlaylistGridSlot.Action("action:import_csv") { mod ->
+                NewShelfCard(
+                    icon = BitChordIcons.Plus,
+                    label = stringResource(Res.string.import_csv),
+                    subtitle = stringResource(Res.string.import_csv_subtitle),
+                    onClick = onImportCsvPlaylist,
                     modifier = mod,
                 )
             })
@@ -1694,6 +1725,73 @@ private fun ImportSpotifyActionRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(Res.string.import_spotify_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Action row for CSV playlist import.
+ */
+@Composable
+private fun ImportCsvActionRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 84.dp, height = 54.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 84.dp, height = 50.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        width = 0.5.dp,
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = BitChordIcons.Plus,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(14.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(Res.string.import_csv),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = stringResource(Res.string.import_csv_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
