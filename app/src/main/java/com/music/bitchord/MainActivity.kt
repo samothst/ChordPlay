@@ -880,7 +880,13 @@ private fun BitChordApp(
             }
         }
     }
-    val startTab = if (TAB_HOME in barPages) TAB_HOME else barPages.first()
+    // The app opens on Library (falling back to Home, then to the first tab in the bar).
+    // This is also where Back from any other tab lands.
+    val startTab = when {
+        TAB_LIBRARY in barPages -> TAB_LIBRARY
+        TAB_HOME in barPages -> TAB_HOME
+        else -> barPages.first()
+    }
     var selectedTab by rememberSaveable { mutableIntStateOf(startTab) }
     val selectedBarIndex = barPages.indexOf(selectedTab).coerceAtLeast(0)
     LaunchedEffect(barPages) {
