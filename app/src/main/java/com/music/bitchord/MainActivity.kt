@@ -423,7 +423,6 @@ import com.music.bitchord.ui.screens.settings.sections.PlayerCardsCustomizeDialo
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
-import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibrarySortMenu
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
@@ -1560,9 +1559,6 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
-    // Keep the selected Library category outside AnimatedContent: detail pages
-    // replace the tab content, and the category must be restored on Back.
-    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
@@ -2666,48 +2662,6 @@ private fun BitChordApp(
         }
     }
     val audioImportState by AudioImportLink.state.collectAsStateWithLifecycle()
-
-    val csvImportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val displayName = context.contentResolver.query(
-                        uri,
-                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-                        null,
-                        null,
-                        null,
-                    )?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }?.takeIf { it.isNotBlank() }
-                        ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-                        ?: "Imported Playlist.csv"
-                    val raw = context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        .orEmpty()
-                    val parsed = CsvPlaylistParser.parse(raw)
-                    Triple(displayName, displayName.substringBeforeLast('.').ifBlank { displayName }, parsed)
-                }
-            }
-            result.onSuccess { (fileName, defaultTitle, parsed) ->
-                if (parsed.tracks.isEmpty()) {
-                    showQueueNotice(context.getString(R.string.csv_import_no_songs))
-                } else {
-                    csvImportDraft = CsvImportDraft(
-                        fileName = fileName,
-                        defaultTitle = defaultTitle,
-                        parsed = parsed,
-                    )
-                }
-            }.onFailure { err ->
-                showQueueNotice(context.getString(R.string.csv_import_failed, err.message.orEmpty()))
-            }
-        }
-    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -4692,7 +4646,7 @@ private fun BitChordApp(
                                         id = song.videoId,
                                         title = song.title,
                                         subtitle = song.artist.ifEmpty { "" },
-                                        ar tworkUrl = song.thumbnailUrl,
+                                        artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
                                     playRadio(song, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
@@ -4905,10 +4859,6 @@ private fun BitChordApp(
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
-                            selectedFilterState = librarySelectedFilter,
-                            onSelectedFilterChange = { selectedFilter -> 
-                                                         librarySelectedFilter = selectedFilter
-                                                     },
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own p exlaylists get rename and delete on top of what a saved
@@ -4917,17 +4867,6 @@ private fun BitChordApp(
                             onShelfItemLongPress = onBrowseLongPress,
                             onNewPlaylist = { creatingPlaylist = true },
                             onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
-                            onImportCsvPlaylist = {
-                                csvImportPicker.launch(
-                                    arrayOf(
-                                        "text/csv",
-                                        "text/comma-separated-values",
-                                        "application/csv",
-                                        "text/plain",
-                                        "*/*",
-                                    ),
-                                )
-                            },
                             onOpenSpotify = { showSpotify = true },
                             onShowAll = { shelf -> libraryShowAll = shelf },
                             replay = {
