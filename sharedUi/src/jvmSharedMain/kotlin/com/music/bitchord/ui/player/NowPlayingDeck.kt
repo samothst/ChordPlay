@@ -116,6 +116,7 @@ internal fun PortraitControlDeck(
     onOpenOutput: () -> Unit = {},
     onOpenPipeline: () -> Unit = {},
     isVideoPlayback: Boolean = song.isVideo,
+    artistNav: PlayerArtistNav? = null,
     reduceAnimation: Boolean = false,
     animSpeed: Float = 1f,
     playerActions: @Composable () -> Unit,
@@ -164,6 +165,13 @@ internal fun PortraitControlDeck(
                     controlSpread = controlSpread,
                 )
             } else {
+            // Library / next album / next artist shortcuts. Only for a catalogue track with an
+            // artist, and not while a panel (lyrics, queue, play-along) owns the space.
+            if (artistNav != null && !isLive && song.artist.isNotBlank() &&
+                !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen
+            ) {
+                PlayerArtistNavRow(artistNav)
+            }
             val showInlineLyricStrip = syncedLyricsEnabled && !hideLyricsPreview
             val lyricOffsetY = if (isWavePlay) 2.dp else 6.dp
             val stripMode = when {

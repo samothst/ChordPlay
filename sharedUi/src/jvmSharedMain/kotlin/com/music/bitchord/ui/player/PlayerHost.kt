@@ -229,6 +229,14 @@ interface PlayerHost {
         showBorder: Boolean = true,
     ): Modifier? = null
 
+    /**
+     * The dock's own surface, for controls that should match it: Liquid Glass, the adaptive
+     * blur or the plain translucent fill, according to the dock style setting. Null where the
+     * platform has no such surface.
+     */
+    @Composable
+    fun dockGlassModifier(shape: CornerBasedShape): Modifier? = null
+
     /** Spoken-word (podcast & audiobook) playback speed multiplier. */
     val playbackSpeed: StateFlow<Float> get() = DefaultPlaybackSpeed
 
