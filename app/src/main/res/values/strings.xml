@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ChordPlay</string>
+    <string name="app_name">StarChord</string>
     <string name="home_shelves">Home Shelves</string>
     <string name="your_preferences">Your Preferences</string>
     <string name="your_preferences_subtitle">Home content preferences and shelf layout</string>
