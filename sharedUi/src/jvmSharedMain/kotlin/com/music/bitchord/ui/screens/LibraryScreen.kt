@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -92,6 +93,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -184,6 +187,7 @@ import com.music.bitchord.ui.player.MeshPalette
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.launch
 
 /**
  * Filter categories for YouTube Music style Library tabs.
@@ -237,6 +241,9 @@ fun LibraryScreen(
     /** Heading visibility. */
     showTitle: Boolean = true,
     richLibraryCards: Boolean = false,
+    selectedFilterState: LibraryFilter? = null,
+    onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
+    verticalListState: LazyListState = rememberLazyListState(),
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val columns = if (richLibraryCards) {
         compactLibraryColumns(maxWidth - PAGE_GUTTER * 2, LocalDensity.current.fontScale)
@@ -246,7 +253,9 @@ fun LibraryScreen(
     val libraryViewMode by AppUi.host.libraryViewMode.collectAsStateWithLifecycle()
     val reduceAnimation by AppUi.host.reduceAnimation.collectAsStateWithLifecycle()
     val downloadedLabel = stringResource(Res.string.downloaded)
-    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var internalSelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    val selectedFilter = selectedFilterState ?: internalSelectedFilter
+    val coroutineScope = rememberCoroutineScope()
     var playlistSourceFilter by rememberSaveable { mutableStateOf(PlaylistSourceFilter.ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var spotifyConnected by remember {
@@ -255,20 +264,102 @@ fun LibraryScreen(
     var spotifyPlaylists by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var spotifyLoading by remember { mutableStateOf(false) }
 
-    val verticalListState = rememberLazyListState()
     var prevViewMode by remember { mutableStateOf(libraryViewMode) }
     val headerCount = (if (showTitle) 1 else 0) + (if (searchQuery.isBlank()) 1 else 0) + 2
 
     val orderedDeviceItems = remember(deviceItems, librarySort) {
         deviceItems.withDeviceDateOrder(librarySort)
     }
-
+    val letterListState = if (libraryViewMode == LibraryViewMode.GRID) listState else verticalListState
+    val shelvesForNavigation = (state as? UiState.Success)?.data?.shelves.orEmpty()
+    val artistsForNavigation = remember(shelvesForNavigation, searchQuery, librarySort, pinnedPlaylists) {
+        shelvesForNavigation.filter {
+            it.title.equals("Artists", ignoreCase = true) ||
+                it.title.equals("Subscriptions", ignoreCase = true)
+        }.flatMap { it.items.withCloudDateOrder(librarySort) }
+            .distinctBy { it.browseId ?: it.title }
+            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+    }
+    val allQuickRowCount = remember(shelvesForNavigation, links, searchQuery, columns, libraryViewMode, downloadedLabel) {
+        val liked = shelvesForNavigation.flatMap { it.items }.firstOrNull {
+            it.browseId == "VLLM" || it.browseId == "LM" ||
+                it.title.equals("Liked Music", ignoreCase = true) ||
+                it.title.equals("Liked Songs", ignoreCase = true)
+        } ?: ShelfItem("Liked Music", "Auto playlist", null, null, YtMusicRepository.LIKED_MUSIC)
+        val quick = listOfNotNull(
+            liked,
+            links.firstOrNull { it.item.browseId == "local:downloads" }?.item
+                ?: ShelfItem(downloadedLabel, "", null, null, "local:downloads"),
+            links.firstOrNull { it.item.browseId == "local:all" }?.item
+                ?: ShelfItem("Local Music", "", null, null, "local:all"),
+            links.firstOrNull { it.item.browseId == "local:cache" }?.item,
+        )
+        val filtered = if (searchQuery.isBlank()) quick else quick.filter { it.title.contains(searchQuery.trim(), true) }
+        val rowSize = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
+        (filtered.size + rowSize - 1) / rowSize
+    }
+    val allItemsForNavigation = remember(shelvesForNavigation, links, searchQuery, librarySort, pinnedPlaylists) {
+        val quickIds = mutableSetOf("VLLM", "LM", "local:downloads", "local:all").apply {
+            if (links.any { it.item.browseId == "local:cache" }) add("local:cache")
+        }
+        quickIds.addAll(shelvesForNavigation.flatMap { it.items }.filter {
+            it.browseId == "VLLM" || it.browseId == "LM" ||
+                it.title.equals("Liked Music", ignoreCase = true) ||
+                it.title.equals("Liked Songs", ignoreCase = true)
+        }.mapNotNull { it.browseId })
+        shelvesForNavigation.flatMap { shelf ->
+            if (shelf.title == PLAYLISTS || shelf.title.equals("Playlists", ignoreCase = true)) {
+                shelf.copy(items = shelf.items.withCloudDateOrder(librarySort)).pinnedFirst(pinnedPlaylists).items
+            } else shelf.items.withCloudDateOrder(librarySort)
+        }.filter {
+            it.browseId !in quickIds &&
+                !it.title.equals("Liked Music", ignoreCase = true) &&
+                !it.title.equals("Liked Songs", ignoreCase = true)
+        }.distinctBy { it.browseId ?: it.title }
+            .applyFilterAndSort(searchQuery, librarySort, pinnedPlaylists.toSet())
+    }
+    val indexedItems = when {
+        !signedIn || state !is UiState.Success -> emptyList()
+        selectedFilter == LibraryFilter.ARTISTS -> artistsForNavigation
+        selectedFilter == LibraryFilter.ALL &&
+            (librarySort == LibrarySort.TITLE_ASC || librarySort == LibrarySort.TITLE_DESC) -> allItemsForNavigation
+        else -> emptyList()
+    }
+    val showLetterBar = indexedItems.isNotEmpty()
+    val perRow = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
+    val leadingRows = headerCount + if (selectedFilter == LibraryFilter.ALL) allQuickRowCount else 0
+    val letterIndex = remember(indexedItems) {
+        buildMap<Char, Int> {
+            indexedItems.forEachIndexed { index, item ->
+                val letter = artistInitial(item.title)
+                if (letter !in this) put(letter, index)
+            }
+        }
+    }
+    val activeLetter by remember(indexedItems, letterIndex, leadingRows, perRow) {
+        derivedStateOf {
+            if (indexedItems.isEmpty()) null
+            else {
+                val row = (letterListState.firstVisibleItemIndex - leadingRows).coerceAtLeast(0)
+                val itemIndex = (row * perRow).coerceIn(0, indexedItems.lastIndex)
+                artistInitial(indexedItems[itemIndex].title)
+            }
+        }
+    }
     LaunchedEffect(selectedFilter) {
-        listState.scrollToItem(0)
-        verticalListState.scrollToItem(0)
         if (selectedFilter != LibraryFilter.PLAYLISTS) {
             playlistSourceFilter = PlaylistSourceFilter.ALL
         }
+    }
+    val onFilterSelect: (LibraryFilter) -> Unit = { filter ->
+        if (filter != selectedFilter) {
+            coroutineScope.launch {
+                listState.scrollToItem(0)
+                verticalListState.scrollToItem(0)
+            }
+        }
+        if (onSelectedFilterChange != null) onSelectedFilterChange(filter)
+        else internalSelectedFilter = filter
     }
 
     LaunchedEffect(selectedFilter, playlistSourceFilter) {
@@ -344,7 +435,7 @@ fun LibraryScreen(
                 ) {
                     LazyColumn(
                         state = activeListState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(if (showLetterBar) Modifier.padding(end = 36.dp) else Modifier),
                         contentPadding = contentPadding,
                     ) {
                         if (showTitle) {
@@ -408,7 +499,7 @@ fun LibraryScreen(
                                 selectedFilter = selectedFilter,
                                 playlistSourceFilter = playlistSourceFilter,
                                 reduceAnimation = reduceAnimation,
-                                onFilterSelect = { selectedFilter = it },
+                                onFilterSelect = onFilterSelect,
                                 onPlaylistSourceSelect = { playlistSourceFilter = it },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -907,6 +998,57 @@ fun LibraryScreen(
             }
         }
     }
+
+    if (showLetterBar) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .padding(top = 88.dp, bottom = 112.dp, end = 7.dp)
+                .width(28.dp)
+                .zIndex(10f),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            (('A'..'Z').toList() + '#').forEach { letter ->
+                val enabled = letter in letterIndex
+                val selected = activeLetter == letter
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.78f) else Color.Transparent)
+                        .clickable(enabled = enabled) {
+                            val target = letterIndex[letter] ?: return@clickable
+                            coroutineScope.launch {
+                                letterListState.animateScrollToItem(leadingRows + target / perRow)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = letter.toString(),
+                        fontSize = 9.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            selected -> MaterialTheme.colorScheme.onPrimary
+                            enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Maps accented initials to their base letter and other initials to '#'. */
+private fun artistInitial(title: String): Char {
+    val normalized = java.text.Normalizer.normalize(title.trim(), java.text.Normalizer.Form.NFD)
+        .replace("\\p{Mn}+".toRegex(), "")
+    val first = normalized.firstOrNull()?.uppercaseChar() ?: return '#'
+    return if (first in 'A'..'Z') first else '#'
 }
 
 /**

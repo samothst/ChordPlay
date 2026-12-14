@@ -426,6 +426,7 @@ import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibrarySortMenu
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
@@ -882,7 +883,11 @@ private fun BitChordApp(
             }
         }
     }
-    val startTab = if (TAB_HOME in barPages) TAB_HOME else barPages.first()
+    val startTab = when {
+        TAB_LIBRARY in barPages -> TAB_LIBRARY
+        TAB_HOME in barPages -> TAB_HOME
+        else -> barPages.first()
+    }
     var selectedTab by rememberSaveable { mutableIntStateOf(startTab) }
     val selectedBarIndex = barPages.indexOf(selectedTab).coerceAtLeast(0)
     LaunchedEffect(barPages) {
@@ -1562,6 +1567,8 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    val libraryVerticalListState = rememberLazyListState()
+    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
@@ -4906,6 +4913,9 @@ private fun BitChordApp(
                         )
                         else -> LibraryScreen(
                             richLibraryCards = true,
+                            selectedFilterState = librarySelectedFilter,
+                            onSelectedFilterChange = { selectedFilter -> librarySelectedFilter = selectedFilter },
+                            verticalListState = libraryVerticalListState,
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,

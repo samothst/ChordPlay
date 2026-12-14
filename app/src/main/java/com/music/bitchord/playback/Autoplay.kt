@@ -3,6 +3,8 @@ package com.music.bitchord.playback
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.PlaybackSourceType
+import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -13,10 +15,12 @@ import com.music.bitchord.data.podcasts.KnownEpisodes
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
+import com.music.bitchord.ui.screens.ALBUM_SHELF_TITLES
 import kotlinx.coroutines.CancellationException
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
+const val ALBUM_AUTOPLAY_ENABLED = true
 
 /**
  * Whether AutoPlay is on for the music this device is playing.
@@ -119,6 +123,9 @@ suspend fun loadAutoplayTracks(
             ).asQueueEntry(QueueTier.AUTOPLAY)
         })
     }
+    if (ALBUM_AUTOPLAY_ENABLED && seedSong.radioName == null) {
+        nextAlbumAutoplay(existing, seedSong, limit)?.let { return Result.success(it) }
+    }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     val related = YtMusicRepository.radio(seed).getOrElse { return Result.failure(it) }
         .filterNot { it.isSpokenWord || KnownEpisodes.contains(it.videoId) }
@@ -133,4 +140,63 @@ suspend fun loadAutoplayTracks(
             playbackSourceId = seedSong.playbackSourceId,
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
+}
+
+
+private const val ALBUM_CACHE_SIZE = 16
+private val artistAlbumsCache = object : LinkedHashMap<String, List<ShelfItem>>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ShelfItem>>?) =
+        size > ALBUM_CACHE_SIZE
+}
+private val albumTracksCache = object : LinkedHashMap<String, List<Song>>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Song>>?) =
+        size > ALBUM_CACHE_SIZE
+}
+
+private suspend fun nextAlbumAutoplay(existing: List<Song>, seedSong: Song, limit: Int): List<Song>? {
+    val albumId = seedSong.playbackSourceId?.takeIf {
+        seedSong.playbackSourceType == PlaybackSourceType.BROWSE && it.startsWith("MPREb")
+    } ?: return null
+    return try {
+        val artistId = seedSong.artistId
+            ?: seedSong.artists.firstOrNull { it.browseId != null }?.browseId
+            ?: YtMusicRepository.findArtistPageId(seedSong.artists.firstOrNull()?.name ?: seedSong.artist).getOrNull()
+            ?: return null
+
+        val albums = synchronized(artistAlbumsCache) { artistAlbumsCache[artistId] }
+            ?: (YtMusicRepository.artistPage(artistId).getOrNull()
+                ?.sections
+                ?.firstOrNull { it.title.trim().lowercase() in ALBUM_SHELF_TITLES }
+                ?.items ?: return null)
+                .also { synchronized(artistAlbumsCache) { artistAlbumsCache[artistId] = it } }
+
+        val index = albums.indexOfFirst { it.browseId == albumId }
+        if (index < 0) return null
+        val next = albums.getOrNull(index + 1) ?: return null
+        val nextId = next.browseId ?: return null
+
+        val tracks = synchronized(albumTracksCache) { albumTracksCache[nextId] }
+            ?: (YtMusicRepository.browseSongs(nextId).getOrNull()?.songs?.takeIf { it.isNotEmpty() } ?: return null)
+                .also { synchronized(albumTracksCache) { albumTracksCache[nextId] = it } }
+
+        val taken = existing.mapTo(HashSet()) { it.videoId }
+        tracks.asSequence()
+            .filter { it.videoId !in taken && !it.isSpokenWord }
+            .take(limit)
+            .map { track ->
+                track.copy(
+                    thumbnailUrl = track.thumbnailUrl ?: next.thumbnailUrl,
+                    albumId = track.albumId ?: nextId,
+                    albumName = track.albumName ?: next.title,
+                    artistId = track.artistId ?: artistId,
+                    playbackSource = next.title,
+                    playbackSourceType = PlaybackSourceType.BROWSE,
+                    playbackSourceId = nextId,
+                ).asQueueEntry(QueueTier.AUTOPLAY)
+            }.toList()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
 }
