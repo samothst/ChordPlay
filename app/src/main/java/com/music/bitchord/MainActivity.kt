@@ -225,7 +225,11 @@ import com.music.bitchord.data.spotify.CsvPlaylistParser
 import com.music.bitchord.ui.components.CsvImportAlert
 import com.music.bitchord.ui.components.CsvImportDraft
 import com.music.bitchord.ui.components.SpotifyImportAlert
+import com.music.bitchord.ui.player.PlayerArtistNav
+import com.music.bitchord.ui.screens.ALBUM_SHELF_TITLES
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
+import com.music.bitchord.ui.screens.LibraryArtistTarget
+import com.music.bitchord.ui.screens.libraryArtistsAlphabetical
 import com.music.bitchord.ui.screens.DiscordDialog
 import com.music.bitchord.ui.screens.DiscordDialogHost
 import com.music.bitchord.ui.screens.DiscordScreen
@@ -426,6 +430,7 @@ import com.music.bitchord.ui.screens.settings.sections.PlayerCustomizeSheet
 import com.music.bitchord.ui.screens.settings.sections.PodcastShelvesCustomizeSheet
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.LibraryFilter
 import com.music.bitchord.ui.screens.LibrarySortMenu
 import com.music.bitchord.ui.screens.MelodySaveDialog
 import com.music.bitchord.ui.screens.MelodyScreen
@@ -882,7 +887,13 @@ private fun BitChordApp(
             }
         }
     }
-    val startTab = if (TAB_HOME in barPages) TAB_HOME else barPages.first()
+    // The app opens on Library (falling back to Home, then to the first tab in the bar).
+    // This is also where Back from any other tab lands.
+    val startTab = when {
+        TAB_LIBRARY in barPages -> TAB_LIBRARY
+        TAB_HOME in barPages -> TAB_HOME
+        else -> barPages.first()
+    }
     var selectedTab by rememberSaveable { mutableIntStateOf(startTab) }
     val selectedBarIndex = barPages.indexOf(selectedTab).coerceAtLeast(0)
     LaunchedEffect(barPages) {
@@ -1562,6 +1573,14 @@ private fun BitChordApp(
     val moodGenreListState = rememberLazyListState()
     val melodyListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
+    val libraryVerticalListState = rememberLazyListState()
+    // Keep the selected Library category outside AnimatedContent: detail pages
+    // replace the tab content, and the category must be restored on Back.
+    var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    // Set by the player's "show in library" button; the Library consumes it once it has scrolled.
+    var libraryScrollTarget by remember { mutableStateOf<LibraryArtistTarget?>(null) }
+    // True while a "next album / next artist" shortcut is loading.
+    var artistNavBusy by remember { mutableStateOf(false) }
     val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val libraryShowAllGridState = rememberLazyGridState()
@@ -3118,6 +3137,59 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        // ---- Player shortcuts: next album / next artist --------------------------------
+        // The Albums shelf of an artist page, in the order the page shows it (newest first).
+        suspend fun artistAlbumShelf(artistBrowseId: String): List<ShelfItem> =
+            YtMusicRepository.artistPage(artistBrowseId).getOrNull()
+                ?.sections
+                ?.firstOrNull { it.title.trim().lowercase() in ALBUM_SHELF_TITLES }
+                ?.items
+                .orEmpty()
+
+        // The artist page behind a track: its own id, a credited artist's, else a lookup by name.
+        suspend fun playerArtistId(track: Song): String? =
+            track.artistId
+                ?: track.artists.firstOrNull { it.browseId != null }?.browseId
+                ?: YtMusicRepository
+                    .findArtistPageId(track.artists.firstOrNull()?.name ?: track.artist)
+                    .getOrNull()
+
+        // Starts an album from the start, as the album page's own play button would.
+        suspend fun playAlbumShelfItem(album: ShelfItem, artistBrowseId: String?): Boolean {
+            val albumId = album.browseId ?: return false
+            val tracks = YtMusicRepository.browseSongs(albumId).getOrNull()?.songs.orEmpty()
+            if (tracks.isEmpty()) return false
+            val prepared = tracks.map {
+                it.copy(
+                    thumbnailUrl = it.thumbnailUrl ?: album.thumbnailUrl,
+                    albumId = it.albumId ?: albumId,
+                    albumName = it.albumName ?: album.title,
+                    artistId = it.artistId ?: artistBrowseId,
+                )
+            }
+            playFrom(prepared, 0, QueueSource(album.title, PlaybackSourceType.BROWSE, albumId))
+            return true
+        }
+
+        // Newest album of the next subscribed artist, alphabetically; after the last one, the first.
+        // An artist with no Albums shelf (singles only) is skipped.
+        suspend fun playNextLibraryArtist(track: Song, currentArtistId: String?): Boolean {
+            val artists = libraryArtistsAlphabetical(libraryState)
+            if (artists.isEmpty()) return false
+            val name = track.artists.firstOrNull()?.name ?: track.artist
+            val firstAfter = artists
+                .indexOfFirst { String.CASE_INSENSITIVE_ORDER.compare(it.title, name) > 0 }
+                .let { if (it < 0) 0 else it }
+            for (step in 0 until minOf(artists.size, 12)) {
+                val candidate = artists[(firstAfter + step) % artists.size]
+                val id = candidate.browseId ?: continue
+                if (id == currentArtistId) continue
+                val newest = artistAlbumShelf(id).firstOrNull() ?: continue
+                if (playAlbumShelfItem(newest, id)) return true
+            }
+            return false
+        }
+
         NowPlayingScreen(
             song = displayedSong,
             playedBy = playedBy,
@@ -3350,6 +3422,111 @@ private fun BitChordApp(
                     }
                 }
             },
+            artistNav = PlayerArtistNav(
+                busy = artistNavBusy,
+                onOpenArtistPage = {
+                    val tapped = displayedSong
+                    val name = tapped.artists.firstOrNull()?.name ?: tapped.artist
+                    val knownId = tapped.artistId
+                        ?: tapped.artists.firstOrNull { it.browseId != null }?.browseId
+                    dismissPlayer()
+                    scope.launch {
+                        // No artwork: the cover is not the artist's picture; the page fills its own.
+                        val id = knownId ?: YtMusicRepository.findArtistPageId(name).getOrNull()
+                        if (id != null) {
+                            viewModel.openDetail(id, name, context.getString(R.string.artist), null, BrowseType.ARTIST)
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.couldnt_find, name), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onOpenAlbumPage = displayedSong.albumId?.let { albumId ->
+                    {
+                        val tapped = displayedSong
+                        dismissPlayer()
+                        viewModel.openDetail(
+                            albumId,
+                            tapped.albumName ?: tapped.title,
+                            tapped.artist,
+                            tapped.thumbnailUrl,
+                            BrowseType.ALBUM,
+                        )
+                    }
+                },
+                onOpenInLibrary = {
+                    // Same teardown as opening a playback source: the player is a sheet over
+                    // the page, and any page or overlay has to be cleared for the tab to show.
+                    dismissPlayer()
+                    viewModel.clearDetail()
+                    showSettings = false
+                    showAccountScrobbling = false
+                    showSources = false
+                    showListenTogether = false
+                    showEqualizer = false
+                    showReplay = false
+                    settingsSubScreen = null
+                    showHistory = false
+                    showMelody = false
+                    showGenres = false
+                    showDiscord = false
+                    showSpotify = false
+                    libraryShowAll = null
+                    viewModel.closeMoodGenre()
+                    selectedTab = TAB_LIBRARY
+                    librarySelectedFilter = LibraryFilter.ARTISTS
+                    libraryScrollTarget = LibraryArtistTarget(
+                        browseId = displayedSong.artistId
+                            ?: displayedSong.artists.firstOrNull { it.browseId != null }?.browseId,
+                        name = displayedSong.artists.firstOrNull()?.name ?: displayedSong.artist,
+                    )
+                },
+                onNextAlbum = nextAlbum@{
+                    // Nothing to do unless this track is on an album.
+                    val tapped = displayedSong
+                    val albumId = tapped.albumId ?: return@nextAlbum
+                    if (artistNavBusy) return@nextAlbum
+                    scope.launch {
+                        artistNavBusy = true
+                        try {
+                            val artistId = playerArtistId(tapped) ?: return@launch
+                            val albums = artistAlbumShelf(artistId)
+                            val index = albums.indexOfFirst {
+                                it.browseId == albumId ||
+                                    (tapped.albumName != null && it.title.equals(tapped.albumName, ignoreCase = true))
+                            }
+                            // A single, an EP or a compilation is not in the Albums shelf.
+                            if (index < 0) return@launch
+                            val next = albums.getOrNull(index + 1)
+                            val started = if (next != null) {
+                                playAlbumShelfItem(next, artistId)
+                            } else {
+                                // Last album of this artist: carry on with the next artist.
+                                playNextLibraryArtist(tapped, artistId)
+                            }
+                            if (!started) {
+                                Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
+                            }
+                        } finally {
+                            artistNavBusy = false
+                        }
+                    }
+                },
+                onNextArtist = nextArtist@{
+                    val tapped = displayedSong
+                    if (artistNavBusy) return@nextArtist
+                    scope.launch {
+                        artistNavBusy = true
+                        try {
+                            val started = playNextLibraryArtist(tapped, playerArtistId(tapped))
+                            if (!started) {
+                                Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
+                            }
+                        } finally {
+                            artistNavBusy = false
+                        }
+                    }
+                },
+            ),
             onOpenPlaybackSource = openSource@{
                 val sourceType = displayedSong.playbackSourceType ?: PlaybackSourceType.QUEUE
                 val sourceTitle = displayedSong.playbackSource
@@ -4909,6 +5086,11 @@ private fun BitChordApp(
                             signedIn = signedIn,
                             state = libraryState,
                             listState = libraryListState,
+                            verticalListState = libraryVerticalListState,
+                            selectedFilterState = librarySelectedFilter,
+                            onSelectedFilterChange = { librarySelectedFilter = it },
+                            scrollToArtist = libraryScrollTarget,
+                            onScrollToArtistHandled = { libraryScrollTarget = null },
                             onShelfItemClick = onLibraryItemClick,
                             // Every shelf here has a menu behind it now — the account's
                             // own playlists get rename and delete on top of what a saved
