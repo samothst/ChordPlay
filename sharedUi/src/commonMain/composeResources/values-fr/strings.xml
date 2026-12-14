@@ -10,7 +10,7 @@
     <string name="automix_not_supported_video">Automix non pris en charge sur les morceaux vidéo</string>
     <string name="automix_stopped_in_party">Automix : arrêté pendant Écouter ensemble</string>
     <string name="autoplay">Lecture automatique</string>
-    <string name="autoplay_empty_description">De la musique similaire continuera d\'être lue</string>
+    <string name="autoplay_empty_description">De la musique similaire continuera d'être lue</string>
     <string name="autoplay_off">AutoPlay désactivé</string>
     <string name="autoplay_on">AutoPlay activé</string>
     <string name="autoplay_queue_description">Musique similaire, sélectionnée pour être lue ensuite</string>
@@ -34,7 +34,7 @@
     <string name="high_quality_upgrading">Haute qualité, amélioration en cours</string>
     <string name="increase_lyrics_offset">Increase lyrics offset</string>
     <string name="instrumental">Instrumental</string>
-    <string name="like">J\'aime</string>
+    <string name="like">J'aime</string>
     <string name="listen_together">Écouter ensemble</string>
     <string name="listen_together_away">Absent — sa place est gardée</string>
     <string name="listen_together_host">Hôte</string>
@@ -48,17 +48,17 @@
     <string name="mixing">Mixage</string>
     <string name="lossless">Sans perte</string>
     <string name="lyrics_already_in_language">Ces paroles sont déjà en %1$s</string>
-    <string name="lyrics_already_romanized">Ces paroles utilisent déjà l\'alphabet latin</string>
+    <string name="lyrics_already_romanized">Ces paroles utilisent déjà l'alphabet latin</string>
     <string name="lyrics_by">Paroles de %1$s</string>
     <string-array name="lyrics_intro_lines">
         <item>Le beat arrive</item>
         <item>La chanson démarre</item>
         <item>Échauffement</item>
         <item>Ambiance en préparation</item>
-        <item>La basse d\'abord, les mots ensuite</item>
+        <item>La basse d'abord, les mots ensuite</item>
         <item>Patience…</item>
         <item>Sentez la montée</item>
-        <item>Pour l\'instant, juste le groove</item>
+        <item>Pour l'instant, juste le groove</item>
         <item>Le refrain arrive</item>
         <item>Laissez-la respirer</item>
         <item>Voix en approche</item>
@@ -87,7 +87,7 @@
     <string name="lyrics_provider_found">Paroles trouvées · Touche pour les utiliser</string>
     <string name="lyrics_provider_not_fetched">Touche pour récupérer</string>
     <string name="lyrics_provider_not_found">Paroles introuvables</string>
-    <string name="lyrics_romanization_unavailable">La romanisation n\'est pas disponible pour ces paroles</string>
+    <string name="lyrics_romanization_unavailable">La romanisation n'est pas disponible pour ces paroles</string>
     <string name="lyrics_romanized">Prononciation romanisée</string>
     <string name="lyrics_saved_with_download">Paroles enregistrées avec ce téléchargement</string>
     <string name="lyrics_share_pick_limit">La carte est pleine</string>
@@ -97,7 +97,7 @@
     <string name="mono">Mono</string>
     <string name="more">Plus</string>
     <string name="next_from">À suivre depuis : %1$s</string>
-    <string name="next_in_queue">Suivant dans la file d\'attente</string>
+    <string name="next_in_queue">Suivant dans la file d'attente</string>
     <string name="no_lyrics_for_track">Aucune parole pour ce titre</string>
     <string name="no_lyrics_found">Aucune parole trouvée</string>
     <string name="now_playing">Lecture en cours</string>
@@ -107,9 +107,9 @@
     <string name="played_by">Played by %1$s</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="playing_radio">Lecture de la radio %1$s</string>
-    <string name="queue">File d\'attente</string>
-    <string name="remove_from_liked">Retirer de Musique que j\'aime</string>
-    <string name="remove_from_queue">Retirer de la file d\'attente</string>
+    <string name="queue">File d'attente</string>
+    <string name="remove_from_liked">Retirer de Musique que j'aime</string>
+    <string name="remove_from_queue">Retirer de la file d'attente</string>
     <string name="repeat_all">Tout répéter</string>
     <string name="repeat_off">Répétition désactivée</string>
     <string name="repeat_one">Répéter une chanson</string>
@@ -142,7 +142,7 @@
     <string name="library">Bibliothèque</string>
     <string name="library_sign_in_description">Connectez-vous à votre compte Google pour voir vos chansons aimées, vos playlists et votre historique YouTube Music.</string>
     <string name="new_playlist">Nouvelle playlist</string>
-    <string name="on_device">Sur l\'appareil</string>
+    <string name="on_device">Sur l'appareil</string>
     <string name="personalized_recommendations">Recevez des recommandations personnalisées</string>
     <string name="pinned">Épinglé</string>
     <string name="play_next">Lire ensuite</string>
@@ -189,10 +189,10 @@
     <string name="sign_in">Se connecter</string>
     <string name="sign_in_youtube_music">Se connecter à YouTube Music</string>
     <string name="subscriptions">Abonnements</string>
-    <string name="switch_to_grid_view">Passer à l\'affichage en grille</string>
-    <string name="switch_to_list_view">Passer à l\'affichage en liste</string>
+    <string name="switch_to_grid_view">Passer à l'affichage en grille</string>
+    <string name="switch_to_list_view">Passer à l'affichage en liste</string>
     <string name="your_replay">Votre Replay</string>
-    <string name="your_listening_experience">Votre expérience d\'écoute</string>
+    <string name="your_listening_experience">Votre expérience d'écoute</string>
     <string name="default_replay_holder">Auditeur ChordPlay</string>
     <string name="member_since">Membre depuis</string>
     <string name="import_spotify">Importer depuis Spotify</string>
@@ -203,18 +203,18 @@
     <string name="add_to_playlist">Ajouter à la playlist</string>
     <string name="search_source_addons">Extensions</string>
     <string name="search_addons_hint">Rechercher dans vos extensions</string>
-    <string name="search_addons_empty">Recherchez dans toutes les extensions activées. Les morceaux se lisent directement depuis l\'extension.</string>
-    <string name="search_addons_no_results">Aucune extension n\'a « %1 ».</string>
+    <string name="search_addons_empty">Recherchez dans toutes les extensions activées. Les morceaux se lisent directement depuis l'extension.</string>
+    <string name="search_addons_no_results">Aucune extension n'a « %1 ».</string>
     <string name="search_addons_none">Aucune extension activée. Ajoutez-en une dans Paramètres → Sources.</string>
     <string name="your_space">Votre Espace</string>
     <string name="roll_a_dice">Lancer les dés</string>
     <string name="instant_discovery_mix">Mix de découverte instantanée</string>
     <string name="lyrics_options">Options des paroles</string>
-    <string name="lyrics_options_subtitle">Personnalisez la typographie, le décalage et l\'apparence</string>
+    <string name="lyrics_options_subtitle">Personnalisez la typographie, le décalage et l'apparence</string>
     <string name="sync_offset">Décalage de synchronisation</string>
     <string name="font_family">Famille de police</string>
     <string name="upload_custom_font">Importer une police personnalisée</string>
-    <string name="import_font_hint">Importer un fichier .ttf ou .otf depuis l\'appareil</string>
+    <string name="import_font_hint">Importer un fichier .ttf ou .otf depuis l'appareil</string>
     <string name="text_size">Taille du texte</string>
     <string name="font_weight">Épaisseur de police</string>
     <string name="text_alignment">Alignement du texte</string>
@@ -223,7 +223,7 @@
     <string name="browse">Parcourir</string>
     <string name="change">Changer</string>
     <string name="music_feels_better">La musique est plus belle avec vous</string>
-    <string name="shelf_start_radio_desc">Lancer une radio à partir d\'un titre</string>
+    <string name="shelf_start_radio_desc">Lancer une radio à partir d'un titre</string>
     <string name="shelf_top_picks_for_you">Sélection pour vous</string>
     <string name="shelf_stations_mixes_desc">Stations, mix et nouveautés</string>
     <string name="shelf_remixes_edits">Remixes &amp; Versions</string>
@@ -245,7 +245,7 @@
     <string name="shelf_new_albums_singles_top_songs">Nouveaux albums, singles &amp; meilleurs titres</string>
     <string name="shelf_new_albums_singles">Nouveaux albums &amp; singles</string>
     <string name="shelf_top_songs">Meilleurs titres</string>
-    <string name="shelf_top_picks_desc">Stations d\'artistes, mix et cartes phares</string>
+    <string name="shelf_top_picks_desc">Stations d'artistes, mix et cartes phares</string>
     <string name="add_to_other_playlist">Ajouter à une autre playlist</string>
 
     <string name="explore_hint">Humeurs et genres</string>
@@ -266,7 +266,7 @@
     <string name="live_station_247">Station en direct 24/7</string>
     <string name="jump_to_live">DIRECT</string>
     <string name="live_cat_all">Tout</string>
-    <string name="live_cat_artist_stations">Stations d\'artistes</string>
+    <string name="live_cat_artist_stations">Stations d'artistes</string>
     <string name="live_cat_lofi_chill">Lo-Fi &amp; Chill</string>
     <string name="live_cat_hits">Hits</string>
     <string name="live_cat_rock_pop">Rock &amp; Pop</string>
@@ -321,8 +321,8 @@
     <string name="songs">Chansons</string>
     <string name="sort_library">Trier</string>
     <string name="sort_default">Ordre par défaut</string>
-    <string name="sort_date_added">Date d\'ajout (plus récent d\'abord)</string>
-    <string name="sort_date_added_oldest">Date d\'ajout (plus anciens)</string>
+    <string name="sort_date_added">Date d'ajout (plus récent d'abord)</string>
+    <string name="sort_date_added_oldest">Date d'ajout (plus anciens)</string>
     <string name="sort_title_ascending">Alphabétique (A à Z)</string>
     <string name="sort_title_descending">Alphabétique (Z à A)</string>
     <string name="studio_wait_for_waveforms">Attendez le chargement des deux formes d’onde avant de modifier.</string>
@@ -368,11 +368,11 @@
     <string name="play_along_analyze_cta">Analyser</string>
     <string name="play_along_open_cta">Ouvrir Jouer ensemble</string>
     <string name="play_along_open_short">Ouvrir</string>
-    <string name="play_along_import_audio">Importer de l\'audio</string>
+    <string name="play_along_import_audio">Importer de l'audio</string>
     <string name="play_along_preparing">Préparation du titre…</string>
     <string name="play_along_analyzing">Analyse des accords…</string>
     <string name="play_along_synced_badge">Synchronisé</string>
-    <string name="play_along_preview_badge">Aperçu · Progression d\'exemple</string>
+    <string name="play_along_preview_badge">Aperçu · Progression d'exemple</string>
     <string name="play_along_preview_chip">Aperçu</string>
     <string name="play_along_controls_cd">Réglages de guitare</string>
     <string name="play_along_close_cd">Fermer Jouer ensemble</string>
@@ -390,17 +390,17 @@
     <string name="play_along_reset">Réinitialiser</string>
     <string name="play_along_finger_numbers">Afficher les numéros de doigts</string>
     <string name="play_along_left_handed">Manche pour gaucher</string>
-    <string name="play_along_debug_states">États d\'aperçu (Debug)</string>
-    <string name="play_along_unsupported_live">Jouer ensemble n\'est pas disponible pour les radios en direct.</string>
-    <string name="play_along_unsupported_spoken">Jouer ensemble n\'est pas disponible pour les podcasts ou livres audio.</string>
+    <string name="play_along_debug_states">États d'aperçu (Debug)</string>
+    <string name="play_along_unsupported_live">Jouer ensemble n'est pas disponible pour les radios en direct.</string>
+    <string name="play_along_unsupported_spoken">Jouer ensemble n'est pas disponible pour les podcasts ou livres audio.</string>
     <string name="play_along_unsupported_url">Les liens partagés ne peuvent pas être analysés directement. Partagez ou choisissez un fichier audio local.</string>
-    <string name="play_along_unsupported_format">Ce format de fichier n\'est pas pris en charge. Essayez MP3, FLAC, M4A, WAV, OGG, AAC ou Opus.</string>
+    <string name="play_along_unsupported_format">Ce format de fichier n'est pas pris en charge. Essayez MP3, FLAC, M4A, WAV, OGG, AAC ou Opus.</string>
     <string name="play_along_failed_generic">Impossible de préparer les accords pour ce titre.</string>
-    <string name="play_along_failed_duration_limit">Les titres de plus de 15 minutes ne peuvent pas être analysés sur l\'appareil.</string>
-    <string name="play_along_failed_offline_stream">Impossible de récupérer l\'audio de ce titre. Connectez-vous à Internet ou écoutez-le d\'abord pour le mettre en cache, puis réessayez.</string>
-    <string name="play_along_failed_stream_too_large">Ce flux est trop volumineux pour être analysé sur l\'appareil (limite de 25 Mo).</string>
-    <string name="play_along_failed_timeout">L\'analyse des accords a expiré. Veuillez réessayer.</string>
-    <string name="play_along_failed_no_chords">Aucun accord de guitare distinct n\'a été détecté dans cet audio.</string>
+    <string name="play_along_failed_duration_limit">Les titres de plus de 15 minutes ne peuvent pas être analysés sur l'appareil.</string>
+    <string name="play_along_failed_offline_stream">Impossible de récupérer l'audio de ce titre. Connectez-vous à Internet ou écoutez-le d'abord pour le mettre en cache, puis réessayez.</string>
+    <string name="play_along_failed_stream_too_large">Ce flux est trop volumineux pour être analysé sur l'appareil (limite de 25 Mo).</string>
+    <string name="play_along_failed_timeout">L'analyse des accords a expiré. Veuillez réessayer.</string>
+    <string name="play_along_failed_no_chords">Aucun accord de guitare distinct n'a été détecté dans cet audio.</string>
     <string name="play_along_retry">Réessayer</string>
     <string name="play_along_pick_local_file">Choisir un fichier audio local</string>
     <string name="play_along_choose_another_file">Choisir un autre fichier</string>
@@ -408,10 +408,10 @@
     <string name="audio_import_metadata_detected">Métadonnées détectées</string>
     <string name="audio_import_using_filename">Nom du fichier utilisé</string>
     <string name="audio_import_preparing_detail">Lecture du flux audio et des métadonnées du titre…</string>
-    <string name="audio_import_analyzing_detail">Construction d\'une piste d\'accords synchronisée…</string>
+    <string name="audio_import_analyzing_detail">Construction d'une piste d'accords synchronisée…</string>
     <string name="audio_import_ready_detail">Prêt pour la lecture avec les accords de guitare synchronisés.</string>
     <string name="audio_import_open_in_player">Ouvrir dans le lecteur</string>
-    <string name="play_along_neural_engine_label">Moteur d\'accords</string>
+    <string name="play_along_neural_engine_label">Moteur d'accords</string>
     <string name="play_along_engine_neural_active">Modèle neuronal actif</string>
     <string name="play_along_engine_downloading">Téléchargement du modèle (%1$d%%)…</string>
     <string name="play_along_engine_verifying">Vérification du modèle neuronal…</string>
