@@ -1,0 +1,256 @@
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingDeck.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingDeck.kt
+index dbb1a429..8110a7e3 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingDeck.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingDeck.kt
+@@ -116,6 +116,7 @@ internal fun PortraitControlDeck(
+     onOpenOutput: () -> Unit = {},
+     onOpenPipeline: () -> Unit = {},
+     isVideoPlayback: Boolean = song.isVideo,
++    artistNav: PlayerArtistNav? = null,
+     reduceAnimation: Boolean = false,
+     animSpeed: Float = 1f,
+     playerActions: @Composable () -> Unit,
+@@ -164,6 +165,11 @@ internal fun PortraitControlDeck(
+                     controlSpread = controlSpread,
+                 )
+             } else {
++            if (artistNav != null && !isLive && song.artist.isNotBlank() &&
++                !panels.lyricsOpen && !panels.queueOpen && !panels.playAlongOpen
++            ) {
++                PlayerArtistNavRow(artistNav)
++            }
+             val showInlineLyricStrip = syncedLyricsEnabled && !hideLyricsPreview
+             val lyricOffsetY = if (isWavePlay) 2.dp else 6.dp
+             val stripMode = when {
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+index e8900900..7727a9bc 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
+@@ -251,6 +251,7 @@ fun NowPlayingScreen(
+     onShareSong: (() -> Unit)? = null,
+     onOpenAlbum: (String) -> Unit,
+     onOpenArtist: (browseId: String?, name: String) -> Unit,
++    artistNav: PlayerArtistNav? = null,
+     onOpenPlaybackSource: () -> Unit,
+     onListenTogether: () -> Unit,
+     lyrics: List<LyricLine>?,
+@@ -1895,6 +1896,7 @@ fun NowPlayingScreen(
+                                 }
+                             },
+                             isVideoPlayback = song.isVideo || (isPodcastEpisode && videoMode),
++                            artistNav = artistNav,
+                             reduceAnimation = reduceAnimation,
+                             animSpeed = animSpeed,
+                             playerActions = playerActions,
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
+index d1c431c5..451b4276 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
+@@ -189,6 +189,26 @@ import org.jetbrains.compose.resources.painterResource
+ import org.jetbrains.compose.resources.stringResource
+ import kotlinx.coroutines.launch
+ 
++/** An artist the Library should scroll to once it shows the Artists tab. */
++data class LibraryArtistTarget(val browseId: String?, val name: String)
++
++/**
++ * Subscribed YouTube Music artists in alphabetical order, excluding local artists.
++ */
++fun libraryArtistsAlphabetical(state: UiState<LibraryPage>): List<ShelfItem> {
++    val shelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
++    return shelves.filter {
++        it.title.equals("Artists", ignoreCase = true) ||
++            it.title.equals("Subscriptions", ignoreCase = true)
++    }.flatMap { it.items }
++        .filter { item ->
++            val id = item.browseId
++            id != null && (id.startsWith("UC") || id.startsWith("MPLA"))
++        }
++        .distinctBy { it.browseId }
++        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
++}
++
+ /**
+  * Filter categories for YouTube Music style Library tabs.
+  */
+@@ -244,6 +264,8 @@ fun LibraryScreen(
+     selectedFilterState: LibraryFilter? = null,
+     onSelectedFilterChange: ((LibraryFilter) -> Unit)? = null,
+     verticalListState: LazyListState = rememberLazyListState(),
++    scrollToArtist: LibraryArtistTarget? = null,
++    onScrollToArtistHandled: () -> Unit = {},
+ ) = BoxWithConstraints(modifier.fillMaxSize()) {
+@@ -325,6 +347,21 @@ fun LibraryScreen(
+             (librarySort == LibrarySort.TITLE_ASC || librarySort == LibrarySort.TITLE_DESC) -> allItemsForNavigation
+         else -> emptyList()
+     }
++    LaunchedEffect(scrollToArtist, indexedItems, selectedFilter, headerCount, columns, libraryViewMode) {
++        val target = scrollToArtist ?: return@LaunchedEffect
++        if (selectedFilter != LibraryFilter.ARTISTS || indexedItems.isEmpty()) return@LaunchedEffect
++        val perRow = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
++        val index = indexedItems.indexOfFirst { it.browseId != null && it.browseId == target.browseId }
++            .takeIf { it >= 0 }
++            ?: indexedItems.indexOfFirst { it.title.equals(target.name, ignoreCase = true) }
++                .takeIf { it >= 0 }
++            ?: indexedItems.indexOfFirst {
++                String.CASE_INSENSITIVE_ORDER.compare(it.title, target.name) >= 0
++            }.takeIf { it >= 0 }
++            ?: indexedItems.lastIndex
++        letterListState.scrollToItem(headerCount + index / perRow)
++        onScrollToArtistHandled()
++    }
+     val showLetterBar = indexedItems.isNotEmpty()
+     val perRow = if (libraryViewMode == LibraryViewMode.GRID) columns else 1
+     val leadingRows = headerCount + if (selectedFilter == LibraryFilter.ALL) allQuickRowCount else 0
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerArtistNavRow.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerArtistNavRow.kt
+new file mode 100644
+index 00000000..dbe85055
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerArtistNavRow.kt
+@@ -0,0 +1,146 @@
++package com.music.bitchord.ui.player
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Album
++import androidx.compose.material.icons.rounded.LibraryMusic
++import androidx.compose.material.icons.rounded.Person
++import androidx.compose.material.icons.rounded.SkipNext
++import androidx.compose.material3.Icon
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.dp
++import com.music.bitchord.ui.haptics.Haptic
++import com.music.bitchord.ui.haptics.rememberHaptics
++
++class PlayerArtistNav(
++    val busy: Boolean,
++    val onOpenArtistPage: () -> Unit,
++    val onOpenAlbumPage: (() -> Unit)?,
++    val onOpenInLibrary: () -> Unit,
++    val onNextAlbum: () -> Unit,
++    val onNextArtist: () -> Unit,
++)
++
++@Composable
++internal fun PlayerArtistNavRow(
++    nav: PlayerArtistNav,
++    modifier: Modifier = Modifier,
++) {
++    val haptics = rememberHaptics()
++    Row(
++        modifier = modifier
++            .fillMaxWidth()
++            .padding(top = 2.dp, bottom = 6.dp)
++            .alpha(if (nav.busy) 0.5f else 1f),
++        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        NavPill(description = "Open artist page", enabled = !nav.busy, onClick = {
++            haptics.play(Haptic.Tap)
++            nav.onOpenArtistPage()
++        }) {
++            NavIcon(Icons.Rounded.Person)
++        }
++        nav.onOpenAlbumPage?.let { openAlbum ->
++            NavPill(description = "Open album page", enabled = !nav.busy, onClick = {
++                haptics.play(Haptic.Tap)
++                openAlbum()
++            }) {
++                NavIcon(Icons.Rounded.Album)
++            }
++        }
++        NavPill(description = "Show artist in library", enabled = !nav.busy, onClick = {
++            haptics.play(Haptic.Tap)
++            nav.onOpenInLibrary()
++        }) {
++            NavIcon(Icons.Rounded.LibraryMusic)
++        }
++        NavPill(description = "Play next album", enabled = !nav.busy, onClick = {
++            haptics.play(Haptic.Tap)
++            nav.onNextAlbum()
++        }) {
++            NavIcon(Icons.Rounded.Album)
++            NavIcon(Icons.Rounded.SkipNext, small = true)
++        }
++        NavPill(description = "Play next artist", enabled = !nav.busy, onClick = {
++            haptics.play(Haptic.Tap)
++            nav.onNextArtist()
++        }) {
++            NavIcon(Icons.Rounded.Person)
++            NavIcon(Icons.Rounded.SkipNext, small = true)
++        }
++    }
++}
++
++@Composable
++private fun NavIcon(icon: ImageVector, small: Boolean = false) {
++    Icon(
++        imageVector = icon,
++        contentDescription = null,
++        tint = Color.White.copy(alpha = if (small) 0.75f else 0.95f),
++        modifier = Modifier.size(if (small) 15.dp else 20.dp),
++    )
++}
++
++@Composable
++private fun NavPill(
++    description: String,
++    enabled: Boolean,
++    onClick: () -> Unit,
++    content: @Composable () -> Unit,
++) {
++    val glass = PlayerPlatform.host.playerControlGlassModifier(
++        shape = CircleShape,
++        accentColor = null,
++        showBorder = true,
++    )
++    val surface = glass ?: remember {
++        Modifier
++            .clip(CircleShape)
++            .background(
++                Brush.verticalGradient(
++                    listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.08f)),
++                ),
++                CircleShape,
++            )
++            .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
++    }
++    Box(
++        modifier = Modifier
++            .width(52.dp)
++            .height(38.dp)
++            .then(surface)
++            .clip(CircleShape)
++            .semantics { contentDescription = description }
++            .clickable(enabled = enabled, onClick = onClick),
++        contentAlignment = Alignment.Center,
++    ) {
++        Row(
++            horizontalArrangement = Arrangement.spacedBy(1.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            content()
++        }
++    }
++}
