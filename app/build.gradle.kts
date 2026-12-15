@@ -131,7 +131,7 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationId = "com.dev.chordplay"
+            applicationId = "com.dev.starchord"
             resValue("string", "app_name", "StarChord")
         }
         create("prod") {
