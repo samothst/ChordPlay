@@ -12,6 +12,10 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.provider.MediaStore
+import android.os.Environment
+import android.os.Build
+import android.content.ContentValues
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -66,9 +70,39 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
     @Volatile
     private var imageLoaderBuilt = false
 
+    /**
+     * Writes any crash to Downloads/StarChord-crash-*.txt (Android 10+, no permission needed), so
+     * a launch failure can be read on the phone itself. Chains to the previous handler, so the
+     * app still dies exactly as before.
+     */
+    private fun installCrashDump() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val report = buildString {
+                    append("build: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
+                    append("device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n")
+                    append("thread: ${thread.name}\n\n")
+                    append(android.util.Log.getStackTraceString(error))
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "StarChord-crash-${System.currentTimeMillis()}.txt")
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)?.let { uri ->
+                    contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) }
+                }
+            }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        installCrashDump()
         // Preload the startup SharedPreferences files off the main thread while
         // the early hooks and AuthStore open run.
         prefetchPreferences()
