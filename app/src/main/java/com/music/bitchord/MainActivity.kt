@@ -818,6 +818,24 @@ class MainActivity : AppCompatActivity() {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private class TabScrollStates(
+    val radioListState: LazyListState,
+    val genresListState: LazyListState,
+    val moodGenreListState: LazyListState,
+    val melodyListState: LazyListState,
+    val libraryListState: LazyListState,
+    val libraryVerticalListState: LazyListState,
+    val podcastsListState: LazyListState,
+    val historyListState: LazyListState,
+    val libraryShowAllGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    val searchListState: LazyListState,
+    val homePull: androidx.compose.material3.pulltorefresh.PullToRefreshState,
+    val radioPull: androidx.compose.material3.pulltorefresh.PullToRefreshState,
+    val libraryPull: androidx.compose.material3.pulltorefresh.PullToRefreshState,
+    val podcastsPull: androidx.compose.material3.pulltorefresh.PullToRefreshState,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BitChordApp(
     darkTheme: Boolean,
@@ -1568,12 +1586,22 @@ private fun BitChordApp(
     }
     var homeSpeedDialPage by rememberSaveable { mutableIntStateOf(0) }
     var homeSpeedDialTabName by rememberSaveable { mutableStateOf(com.music.bitchord.data.settings.YourSpaceDialTab.SPACE.name) }
-    val radioListState = rememberLazyListState()
-    val genresListState = rememberLazyListState()
-    val moodGenreListState = rememberLazyListState()
-    val melodyListState = rememberLazyListState()
-    val libraryListState = rememberLazyListState()
-    val libraryVerticalListState = rememberLazyListState()
+    val tabScroll = TabScrollStates(
+        radioListState = rememberLazyListState(),
+        genresListState = rememberLazyListState(),
+        moodGenreListState = rememberLazyListState(),
+        melodyListState = rememberLazyListState(),
+        libraryListState = rememberLazyListState(),
+        libraryVerticalListState = rememberLazyListState(),
+        podcastsListState = rememberLazyListState(),
+        historyListState = rememberLazyListState(),
+        libraryShowAllGridState = rememberLazyGridState(),
+        searchListState = rememberLazyListState(),
+        homePull = rememberPullToRefreshState(),
+        radioPull = rememberPullToRefreshState(),
+        libraryPull = rememberPullToRefreshState(),
+        podcastsPull = rememberPullToRefreshState(),
+    )
     // Keep the selected Library category outside AnimatedContent: detail pages
     // replace the tab content, and the category must be restored on Back.
     var librarySelectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
@@ -1581,26 +1609,18 @@ private fun BitChordApp(
     var libraryScrollTarget by remember { mutableStateOf<LibraryArtistTarget?>(null) }
     // True while a "next album / next artist" shortcut is loading.
     var artistNavBusy by remember { mutableStateOf(false) }
-    val podcastsListState = rememberLazyListState()
-    val historyListState = rememberLazyListState()
-    val libraryShowAllGridState = rememberLazyGridState()
-    val searchListState = rememberLazyListState()
     val currentListState = when {
-        showMelody && detail == null -> melodyListState
-        showGenres && detail == null -> if (selectedMoodGenre == null) genresListState else moodGenreListState
-        selectedTab == TAB_HOME -> if (selectedMoodGenre == null) homeListState else moodGenreListState
-        selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) radioListState else moodGenreListState
-        selectedTab == TAB_LIBRARY -> libraryListState
-        selectedTab == TAB_PODCASTS -> podcastsListState
-        else -> searchListState
+        showMelody && detail == null -> tabScroll.melodyListState
+        showGenres && detail == null -> if (selectedMoodGenre == null) tabScroll.genresListState else tabScroll.moodGenreListState
+        selectedTab == TAB_HOME -> if (selectedMoodGenre == null) homeListState else tabScroll.moodGenreListState
+        selectedTab == TAB_RADIO -> if (selectedMoodGenre == null) tabScroll.radioListState else tabScroll.moodGenreListState
+        selectedTab == TAB_LIBRARY -> tabScroll.libraryListState
+        selectedTab == TAB_PODCASTS -> tabScroll.podcastsListState
+        else -> tabScroll.searchListState
     }
 
     // Pull-to-refresh: the drag lives with the feed, but the indicator is the
     // line under the top bar, so the state has to be visible to both.
-    val homePull = rememberPullToRefreshState()
-    val radioPull = rememberPullToRefreshState()
-    val libraryPull = rememberPullToRefreshState()
-    val podcastsPull = rememberPullToRefreshState()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val currentFeed = when {
         showSettings || showAccountScrobbling || showMelody || detail != null -> null
@@ -1633,10 +1653,10 @@ private fun BitChordApp(
     }
 
     val currentPull = when (currentFeed) {
-        MainViewModel.Feed.HOME -> homePull
-        MainViewModel.Feed.EXPLORE -> radioPull
-        MainViewModel.Feed.LIBRARY -> libraryPull
-        MainViewModel.Feed.PODCASTS -> podcastsPull
+        MainViewModel.Feed.HOME -> tabScroll.homePull
+        MainViewModel.Feed.EXPLORE -> tabScroll.radioPull
+        MainViewModel.Feed.LIBRARY -> tabScroll.libraryPull
+        MainViewModel.Feed.PODCASTS -> tabScroll.podcastsPull
         null -> null
     }
     val scrolled by remember(currentListState) {
@@ -1645,10 +1665,10 @@ private fun BitChordApp(
                 currentListState.firstVisibleItemScrollOffset > 24
         }
     }
-    val melodyScrolled by remember(melodyListState) {
+    val melodyScrolled by remember(tabScroll.melodyListState) {
         derivedStateOf {
-            melodyListState.firstVisibleItemIndex > 0 ||
-                melodyListState.firstVisibleItemScrollOffset > 24
+            tabScroll.melodyListState.firstVisibleItemIndex > 0 ||
+                tabScroll.melodyListState.firstVisibleItemScrollOffset > 24
         }
     }
 
@@ -3965,7 +3985,7 @@ private fun BitChordApp(
                         IsolatedScope {
                             HistoryScreen(
                                 state = historyState,
-                                listState = historyListState,
+                                listState = tabScroll.historyListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onSongClick = { songs, index ->
@@ -3992,7 +4012,7 @@ private fun BitChordApp(
                                 isSaved = melodySaved,
                                 isGrowing = !melodySaved,
                                 rebuilding = melodyLoading,
-                                listState = melodyListState,
+                                listState = tabScroll.melodyListState,
                                 onPlay = { startMelody(false) },
                                 onShuffle = { startMelody(true) },
                                 onNewMix = { viewModel.newMelodyMix() },
@@ -4056,7 +4076,7 @@ private fun BitChordApp(
                             MoodGenrePlaylistsScreen(
                                 title = category.title,
                                 state = moodGenreShelves,
-                                listState = moodGenreListState,
+                                listState = tabScroll.moodGenreListState,
                                 onItemClick = { item ->
                                     item.videoId?.let { videoId ->
                                         playRadio(
@@ -4086,12 +4106,12 @@ private fun BitChordApp(
                             )
                         } ?: ExploreScreen(
                             state = exploreState,
-                            listState = genresListState,
+                            listState = tabScroll.genresListState,
                             onCategoryClick = viewModel::openMoodGenre,
                             onRetry = viewModel::loadExplore,
                             refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
-                            pullState = radioPull,
+                            pullState = tabScroll.radioPull,
                             contentPadding = listPadding,
                         )
                     } else if (key == "library_show_all") {
@@ -4099,7 +4119,7 @@ private fun BitChordApp(
                             LibraryGridPage(
                                 richLibraryCards = true,
                                 shelf = shelf,
-                                gridState = libraryShowAllGridState,
+                                gridState = tabScroll.libraryShowAllGridState,
                                 onItemClick = onLibraryItemClick,
                                 onItemLongPress = onBrowseLongPress,
                                 // Only the Playlists shelf can grow one — see
@@ -4687,7 +4707,7 @@ private fun BitChordApp(
                                 onRetry = viewModel::loadHome,
                                 refreshing = MainViewModel.Feed.HOME in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
-                                pullState = homePull,
+                                pullState = tabScroll.homePull,
                                 contentPadding = listPadding,
                                 onLoadMore = viewModel::loadMoreHome,
                                 loadingMore = homeLoadingMore,
@@ -4747,7 +4767,7 @@ private fun BitChordApp(
                                 },
                                 onRefresh = { viewModel.loadLiveStations(force = true) },
                                 refreshing = MainViewModel.Feed.EXPLORE in refreshing,
-                                pullState = radioPull,
+                                pullState = tabScroll.radioPull,
                                 contentPadding = listPadding,
                                 onLiveStationLongPress = onShelfLongPress,
                             )
@@ -4755,7 +4775,7 @@ private fun BitChordApp(
                             MoodGenrePlaylistsScreen(
                                 title = category.title,
                                 state = moodGenreShelves,
-                                listState = moodGenreListState,
+                                listState = tabScroll.moodGenreListState,
                                 onItemClick = { item ->
                                     item.videoId?.let { videoId ->
                                         playRadio(
@@ -4785,7 +4805,7 @@ private fun BitChordApp(
                             )
                         } ?: RadioScreen(
                             state = exploreState,
-                            listState = radioListState,
+                            listState = tabScroll.radioListState,
                             melodyItem = melodyTile,
                             onMelodyClick = { showMelody = true },
                             liveStations = liveStationsState,
@@ -4848,7 +4868,7 @@ private fun BitChordApp(
                             onRetry = viewModel::loadExplore,
                             refreshing = MainViewModel.Feed.EXPLORE in refreshing,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
-                            pullState = radioPull,
+                            pullState = tabScroll.radioPull,
                             contentPadding = listPadding,
                         )
                         TAB_SEARCH -> SearchScreen(
@@ -4861,7 +4881,7 @@ private fun BitChordApp(
                             results = results,
                             loadingMore = searchLoadingMore,
                             onLoadMore = viewModel::loadMoreSearchResults,
-                            listState = searchListState,
+                            listState = tabScroll.searchListState,
                             scrollResetTrigger = searchScrollReset,
                             focusRequested = searchFocusRequested,
                             onFocusHandled = { searchFocusRequested = false },
@@ -5025,8 +5045,8 @@ private fun BitChordApp(
                             feedState = podcastsFeedState,
                             loadingMore = podcastsLoadingMore,
                             refreshing = MainViewModel.Feed.PODCASTS in refreshing,
-                            pullState = podcastsPull,
-                            listState = podcastsListState,
+                            pullState = tabScroll.podcastsPull,
+                            listState = tabScroll.podcastsListState,
                             currentSong = player.song,
                             isPlaying = player.isPlaying,
                             contentPadding = listPadding,
@@ -5085,8 +5105,8 @@ private fun BitChordApp(
                             richLibraryCards = true,
                             signedIn = signedIn,
                             state = libraryState,
-                            listState = libraryListState,
-                            verticalListState = libraryVerticalListState,
+                            listState = tabScroll.libraryListState,
+                            verticalListState = tabScroll.libraryVerticalListState,
                             selectedFilterState = librarySelectedFilter,
                             onSelectedFilterChange = { librarySelectedFilter = it },
                             scrollToArtist = libraryScrollTarget,
@@ -5130,7 +5150,7 @@ private fun BitChordApp(
                             onRetry = viewModel::loadLibrary,
                             refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                             onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
-                            pullState = libraryPull,
+                            pullState = tabScroll.libraryPull,
                             contentPadding = listPadding,
                             links = libraryLinks(),
                             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
