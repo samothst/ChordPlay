@@ -154,9 +154,9 @@
     <string name="recent_searches">Son aramalar</string>
     <string name="replay_subtitle">En çok dinlediğin şarkılar, sanatçılar, albümler ve türler</string>
     <string name="retry">Yeniden dene</string>
-    <string name="saved_to_youtube_music">YouTube Music\'e kaydedildi</string>
+    <string name="saved_to_youtube_music">YouTube Music'e kaydedildi</string>
     <string name="search">Ara</string>
-    <string name="search_empty">YouTube Music\'te milyonlarca şarkı arayın.</string>
+    <string name="search_empty">YouTube Music'te milyonlarca şarkı arayın.</string>
     <string name="search_hint">Sanatçılar, Şarkılar, Sözler ve Daha Fazlası</string>
     <string name="selected">Seçildi</string>
     <string name="share">Paylaş</string>
@@ -187,11 +187,11 @@
     <string name="shelf_youtube_charts">YouTube Listeleri</string>
     <string name="show_all">Tümünü göster</string>
     <string name="sign_in">Giriş yap</string>
-    <string name="sign_in_youtube_music">YouTube Music\'e giriş yap</string>
+    <string name="sign_in_youtube_music">YouTube Music'e giriş yap</string>
     <string name="subscriptions">Abonelikler</string>
     <string name="switch_to_grid_view">Izgara görünümüne geç</string>
     <string name="switch_to_list_view">Liste görünümüne geç</string>
-    <string name="your_replay">Replay\'in</string>
+    <string name="your_replay">Replay'in</string>
     <string name="your_listening_experience">Dinleme deneyimin</string>
     <string name="default_replay_holder">ChordPlay dinleyicisi</string>
     <string name="member_since">Üyelik başlangıcı</string>
@@ -238,7 +238,7 @@
     <string name="mood_workout">Egzersiz</string>
     <string name="mood_party">Parti</string>
     <string name="mood_sleep">Uyku</string>
-    <string name="shelf_covers_remixes">Cover\'lar ve remiksler</string>
+    <string name="shelf_covers_remixes">Cover'lar ve remiksler</string>
     <string name="shelf_music_videos">Müzik videoları</string>
     <string name="shelf_new_music_videos">Yeni müzik videoları</string>
     <string name="shelf_albums_singles">Albümler ve tekliler</string>
@@ -323,8 +323,8 @@
     <string name="sort_default">Varsayılan sıra</string>
     <string name="sort_date_added">Eklenme tarihi (önce en yeni)</string>
     <string name="sort_date_added_oldest">Eklenme tarihi (en eski önce)</string>
-    <string name="sort_title_ascending">Alfabetik (A\'dan Z\'ye)</string>
-    <string name="sort_title_descending">Alfabetik (Z\'den A\'ya)</string>
+    <string name="sort_title_ascending">Alfabetik (A'dan Z'ye)</string>
+    <string name="sort_title_descending">Alfabetik (Z'den A'ya)</string>
     <string name="studio_wait_for_waveforms">Düzenlemeden önce iki dalga biçiminin de yüklenmesini bekleyin.</string>
     <string name="your_space_tab_space">Alan</string>
     <string name="your_space_tab_mixes">Miksler</string>
@@ -360,13 +360,13 @@
     <string name="font_weight_semibold">Yarı Kalın</string>
     <string name="font_weight_bold">Kalın</string>
     <string name="font_weight_heavy">Çok Kalın</string>
-    <string name="custom_font_active_hint">Özel yazı tipi seçildi · Değiştirmek için Değiştir\'e dokunun</string>
+    <string name="custom_font_active_hint">Özel yazı tipi seçildi · Değiştirmek için Değiştir'e dokunun</string>
 
     <!-- Play Along & Audio Import -->
     <string name="play_along_title">Birlikte Çal</string>
     <string name="play_along_find_chords">Bu parça için akorları bul</string>
     <string name="play_along_analyze_cta">Analiz Et</string>
-    <string name="play_along_open_cta">Birlikte Çal\'ı Aç</string>
+    <string name="play_along_open_cta">Birlikte Çal'ı Aç</string>
     <string name="play_along_open_short">Aç</string>
     <string name="play_along_import_audio">Ses içe aktar</string>
     <string name="play_along_preparing">Parça hazırlanıyor…</string>
@@ -375,7 +375,7 @@
     <string name="play_along_preview_badge">Önizleme · Örnek akor dizisi</string>
     <string name="play_along_preview_chip">Önizleme</string>
     <string name="play_along_controls_cd">Gitar kontrolleri</string>
-    <string name="play_along_close_cd">Birlikte Çal\'ı Kapat</string>
+    <string name="play_along_close_cd">Birlikte Çal'ı Kapat</string>
     <string name="play_along_voicing_counter">Basış %1$d/%2$d</string>
     <string name="play_along_next_chords">Sıradaki</string>
     <string name="play_along_sounding_chord">Duyulan %1$s</string>
@@ -392,7 +392,7 @@
     <string name="play_along_left_handed">Solak klavyesi</string>
     <string name="play_along_debug_states">Önizleme durumları (Debug)</string>
     <string name="play_along_unsupported_live">Canlı radyo yayınları için Birlikte Çal kullanılamaz.</string>
-    <string name="play_along_unsupported_spoken">Podcast\'ler veya sesli kitaplar için Birlikte Çal kullanılamaz.</string>
+    <string name="play_along_unsupported_spoken">Podcast'ler veya sesli kitaplar için Birlikte Çal kullanılamaz.</string>
     <string name="play_along_unsupported_url">Paylaşılan bağlantılar doğrudan analiz edilemez. Bunun yerine yerel bir ses dosyası paylaşın veya seçin.</string>
     <string name="play_along_unsupported_format">Bu dosya biçimi desteklenmiyor. MP3, FLAC, M4A, WAV, OGG, AAC veya Opus deneyin.</string>
     <string name="play_along_failed_generic">Bu parça için akorlar hazırlanamadı.</string>

@@ -27,6 +27,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasArtwork
@@ -433,6 +440,33 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         accentColor = accentColor,
         freezeGeometry = freezeGeometry,
     )
+
+    // The Library's tabs live inside the page content, and the dock's real surface
+    // (Haze / backdrop lens) samples that very content, so it cannot be used here: it would be
+    // drawing a layer that contains itself. This follows the dock style without sampling.
+    @Composable
+    override fun dockGlassModifier(shape: CornerBasedShape): Modifier? {
+        // Liquid Glass on: the lightweight glass of the player controls.
+        rememberPlayerControlLiquidGlassModifier(shape = shape, accentColor = null, showBorder = true)
+            ?.let { return it }
+        // Adaptive / Normal: a frosted translucent surface with the dock's glass rim.
+        val surface = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
+        return Modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(surface.copy(alpha = 0.62f), surface.copy(alpha = 0.46f)),
+                ),
+                shape,
+            )
+            .border(
+                width = 0.8.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f)),
+                ),
+                shape = shape,
+            )
+    }
 
     @Composable
     override fun playerControlGlassModifier(

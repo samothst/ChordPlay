@@ -1267,7 +1267,6 @@ object YtMusicRepository {
     private const val EPISODES_SEARCH_PARAMS = "EgWKAQJIAWoKEAkQChAFEAMQBA=="
     private const val NEW_EPISODES = "VLRDPN"
     private const val LIBRARY_PODCASTS = "FEmusic_library_non_music_audio_list"
-    private const val LIBRARY_ARTIST_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"
 
     const val MAX_PAGES = 10
     const val MAX_SUBSCRIPTION_PAGES = 100
@@ -1299,6 +1298,8 @@ object YtMusicRepository {
      * turns those features off.
      */
     const val PLAYLISTS_SHELF = "Playlists"
+
+    private const val LIBRARY_ARTIST_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"
 
     private val LIBRARY_FEEDS = listOf(
         PLAYLISTS_SHELF to LIBRARY_PLAYLISTS,

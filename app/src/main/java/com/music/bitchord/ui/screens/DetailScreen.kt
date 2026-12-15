@@ -206,11 +206,10 @@ private const val MAX_ARTIST_SONGS = 20
 private const val SONGS_PER_COLUMN = 4
 private const val ARTIST_ROW_MAX_ITEMS = 5
 
-/** Localized titles used by YouTube Music for an artist's Albums shelf. */
+/** Titles YouTube gives the albums shelf of an artist page, lower-cased, across its main languages. */
 internal val ALBUM_SHELF_TITLES = setOf(
     "albums", "album", "alben", "álbumes", "albumes", "álbuns", "albums studio", "albümler",
 )
-
 
 /** The artist photo, very slightly taller than it is wide. */
 private const val ARTIST_PHOTO_RATIO = 0.95f
@@ -734,9 +733,13 @@ fun DetailScreen(
             }
             if (!isArtist) aboutItem()
 
+            // On an artist page the Albums shelf goes above Top songs; the other shelves keep
+            // their place below. -1 when the page has no shelf titled "Albums".
             val albumsFirstIndex = if (isArtist) {
                 page.sections.indexOfFirst { it.title.trim().lowercase() in ALBUM_SHELF_TITLES }
-            } else -1
+            } else {
+                -1
+            }
             fun LazyListScope.sectionItems(indices: List<Int>) {
                 itemsIndexed(
                     indices,
@@ -968,8 +971,8 @@ fun DetailScreen(
                 }
             }
 
-            // Singles & EPs, Videos and other shelves follow the songs. Albums (if present)
-            // were placed above Top songs.
+            // Singles & EPs, Videos... : every other shelf, after the songs. The Albums shelf
+            // (when there is one) was already drawn above Top songs.
             sectionItems(page.sections.indices.filter { it != albumsFirstIndex })
 
             // Live Stations shelf at the bottom after all release categories, directly above About.

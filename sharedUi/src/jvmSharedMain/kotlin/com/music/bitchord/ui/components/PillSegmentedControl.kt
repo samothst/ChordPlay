@@ -16,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.graphics.fadingEdges
+import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.ui.player.PlayerSettings
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
@@ -79,6 +82,7 @@ fun PillSegmentedControl(
     optionFontFamilies: List<FontFamily?>? = null,
     forceDarkSurface: Boolean = false,
     labelHorizontalPadding: Dp = LABEL_PADDING,
+    liquidGlass: Boolean = false,
 ) {
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
@@ -86,19 +90,44 @@ fun PillSegmentedControl(
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val light = !forceDarkSurface && MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    // With [liquidGlass] the track takes the dock's own surface, so it follows the dock style
+    // setting: Liquid Glass, the adaptive blur or the plain translucent fill. The selected pill
+    // is a light frost on top of it. Without the flag (or on a platform with no dock surface)
+    // nothing changes: the flat Apple-style fills below.
+    val trackGlass = if (liquidGlass) {
+        PlayerPlatform.host.dockGlassModifier(shape = CircleShape)
+    } else {
+        null
+    }
+    val pillGlass: Modifier? = if (trackGlass != null) {
+        Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.20f), CircleShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+    } else {
+        null
+    }
+    val onGlass = trackGlass != null
     val trackColor = TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
     val effectivePill = accentColor ?: MaterialTheme.colorScheme.primary
     val pillColor = effectivePill
-    val selectedLabelColor = if (effectivePill.luminance() > 0.45f) Color(0xFF141414) else Color.White
-    val unselectedLabelColor = if (light) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f)
+    val selectedLabelColor = when {
+        onGlass -> Color.White
+        effectivePill.luminance() > 0.45f -> Color(0xFF141414)
+        else -> Color.White
+    }
+    val unselectedLabelColor = when {
+        onGlass -> Color.White.copy(alpha = 0.72f)
+        light -> Color.Black.copy(alpha = 0.65f)
+        else -> Color.White.copy(alpha = 0.65f)
+    }
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected = selectedIndex.takeIf { it in options.indices }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(TrackShape)
-            .background(trackColor),
+            .then(if (trackGlass != null) trackGlass.clip(CircleShape) else Modifier.clip(TrackShape).background(trackColor)),
     ) {
         val inset = with(density) { TRACK_PADDING.toPx() }
         val labelPadding = with(density) { labelHorizontalPadding.toPx() }
@@ -175,8 +204,7 @@ fun PillSegmentedControl(
                                     placeable.place(pillStart.roundToInt(), 0)
                                 }
                             }
-                            .clip(PillShape)
-                            .background(pillColor),
+                            .then(pillGlass ?: Modifier.clip(PillShape).background(pillColor)),
                     )
                 }
                 options.forEachIndexed { index, label ->

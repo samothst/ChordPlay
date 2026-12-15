@@ -2,10 +2,10 @@ package com.music.bitchord.playback
 
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
-import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.PlaybackSourceType
-import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isEpisode
@@ -20,6 +20,11 @@ import kotlinx.coroutines.CancellationException
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
+
+/**
+ * While an album is playing, AutoPlay queues the artist's next album (the one after it on the
+ * artist page, newest first) instead of radio suggestions. Set to false to get radio back.
+ */
 const val ALBUM_AUTOPLAY_ENABLED = true
 
 /**
@@ -123,8 +128,11 @@ suspend fun loadAutoplayTracks(
             ).asQueueEntry(QueueTier.AUTOPLAY)
         })
     }
+    // Playing an album: carry on with the artist's next album rather than a radio. A radio the
+    // listener asked for (radioName set) is left alone, and so is the last album of an artist,
+    // a single or a compilation: those fall through to the usual suggestions.
     if (ALBUM_AUTOPLAY_ENABLED && seedSong.radioName == null) {
-        nextAlbumAutoplay(existing, seedSong, limit)?.let { return Result.success(it) }
+        nextAlbumAutoplay(existing, seedSong)?.let { return Result.success(it) }
     }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     val related = YtMusicRepository.radio(seed).getOrElse { return Result.failure(it) }
@@ -142,7 +150,8 @@ suspend fun loadAutoplayTracks(
     })
 }
 
-
+// Small in-memory caches: AutoPlay is asked on every track change, and the artist's albums and
+// the next album's tracks do not change from one track to the next.
 private const val ALBUM_CACHE_SIZE = 16
 private val artistAlbumsCache = object : LinkedHashMap<String, List<ShelfItem>>(16, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ShelfItem>>?) =
@@ -153,21 +162,31 @@ private val albumTracksCache = object : LinkedHashMap<String, List<Song>>(16, 0.
         size > ALBUM_CACHE_SIZE
 }
 
-private suspend fun nextAlbumAutoplay(existing: List<Song>, seedSong: Song, limit: Int): List<Song>? {
+/**
+ * The tracks of the album that follows the one [seedSong] is being played from, as AutoPlay
+ * entries; an empty list when they are all queued already; null when AutoPlay should use its
+ * radio instead (not an album, album not on the artist's Albums shelf, no later album, or a
+ * network failure).
+ */
+private suspend fun nextAlbumAutoplay(existing: List<Song>, seedSong: Song): List<Song>? {
+    // The queue was started from an album page: that is what the source id points at.
     val albumId = seedSong.playbackSourceId?.takeIf {
         seedSong.playbackSourceType == PlaybackSourceType.BROWSE && it.startsWith("MPREb")
     } ?: return null
     return try {
         val artistId = seedSong.artistId
             ?: seedSong.artists.firstOrNull { it.browseId != null }?.browseId
-            ?: YtMusicRepository.findArtistPageId(seedSong.artists.firstOrNull()?.name ?: seedSong.artist).getOrNull()
+            ?: YtMusicRepository
+                .findArtistPageId(seedSong.artists.firstOrNull()?.name ?: seedSong.artist)
+                .getOrNull()
             ?: return null
 
         val albums = synchronized(artistAlbumsCache) { artistAlbumsCache[artistId] }
             ?: (YtMusicRepository.artistPage(artistId).getOrNull()
                 ?.sections
                 ?.firstOrNull { it.title.trim().lowercase() in ALBUM_SHELF_TITLES }
-                ?.items ?: return null)
+                ?.items
+                ?: return null)
                 .also { synchronized(artistAlbumsCache) { artistAlbumsCache[artistId] = it } }
 
         val index = albums.indexOfFirst { it.browseId == albumId }
@@ -176,13 +195,13 @@ private suspend fun nextAlbumAutoplay(existing: List<Song>, seedSong: Song, limi
         val nextId = next.browseId ?: return null
 
         val tracks = synchronized(albumTracksCache) { albumTracksCache[nextId] }
-            ?: (YtMusicRepository.browseSongs(nextId).getOrNull()?.songs?.takeIf { it.isNotEmpty() } ?: return null)
+            ?: (YtMusicRepository.browseSongs(nextId).getOrNull()?.songs?.takeIf { it.isNotEmpty() }
+                ?: return null)
                 .also { synchronized(albumTracksCache) { albumTracksCache[nextId] = it } }
 
         val taken = existing.mapTo(HashSet()) { it.videoId }
-        tracks.asSequence()
+        tracks
             .filter { it.videoId !in taken && !it.isSpokenWord }
-            .take(limit)
             .map { track ->
                 track.copy(
                     thumbnailUrl = track.thumbnailUrl ?: next.thumbnailUrl,
@@ -193,7 +212,7 @@ private suspend fun nextAlbumAutoplay(existing: List<Song>, seedSong: Song, limi
                     playbackSourceType = PlaybackSourceType.BROWSE,
                     playbackSourceId = nextId,
                 ).asQueueEntry(QueueTier.AUTOPLAY)
-            }.toList()
+            }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
